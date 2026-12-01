@@ -1,13 +1,12 @@
 import re
 from html import unescape
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 CUSTOM_ICONS = {
     "m.youtube.com": """<i class="fab fa-youtube"></i>""",
     "youtube.com": """<i class="fab fa-youtube"></i>""",
     "youtu.be": """<i class="fab fa-youtube"></i>""",
     "music.youtube.com": """<i class="fab fa-youtube"></i>""",
-    "youtube-nocookie.com": """<i class="fab fa-youtube"></i>""",
     "x.com": """<i class="fab fa-twitter"></i>""",
     "github.com": """<i class="fab fa-github"></i>""",
     "twitter.com": """<i class="fab fa-twitter"></i>""",
@@ -53,48 +52,48 @@ def parse_youtube_url(value):
 
     domain = url.hostname.removeprefix("www.")
 
-    if domain not in ("youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com"):
+    if domain not in ("youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"):
         return None
 
     query = parse_qs(url.query)
-    path = url.path.strip("/").split("/")
-    video = ""
-
-    if domain == "youtu.be" and len(path) == 1:
-        video = path[0]
-    elif path == ["watch"]:
-        video = query.get("v", [""])[0]
-    elif len(path) == 2 and path[0] in ("shorts", "live", "embed"):
-        video = path[1]
-
-    video = video if re.fullmatch(r"[A-Za-z0-9_-]{11}", video) else ""
+    path = url.path.strip("/")
+    route, _, video = path.partition("/")
     playlist = query.get("list", [""])[0]
-    params = {}
 
-    if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", playlist) and (
-        video or path in (["playlist"], ["watch"], ["embed"], ["embed", "videoseries"])
-    ):
-        params.update(list=playlist, listType="playlist")
-
-    if not video and "list" not in params:
+    if domain == "youtu.be":
+        video = path
+    elif path == "watch":
+        video = query.get("v", [""])[0]
+    elif path in ("playlist", "embed", "embed/videoseries"):
+        video = ""
+    elif route not in ("shorts", "live", "embed"):
         return None
 
-    timestamp = query.get("start", query.get("t", [""]))[0]
-    time_match = re.fullmatch(r"(?:([0-9]{1,7})h)?(?:([0-9]{1,7})m)?(?:([0-9]{1,7})s)?", timestamp)
+    params = {}
 
-    if re.fullmatch(r"[0-9]{1,7}", timestamp):
-        params["start"] = int(timestamp)
-    elif time_match and timestamp:
-        params["start"] = sum(int(value or 0) * unit for value, unit in zip(time_match.groups(), (3600, 60, 1)))
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", playlist):
+        params.update(list=playlist, listType="playlist")
 
-    embed_url = f"https://www.youtube.com/embed/{video}"
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video):
+        if not params or path not in ("playlist", "watch", "embed", "embed/videoseries"):
+            return None
+        video = ""
 
-    if params:
-        embed_url += "?" + urlencode(params)
+    times = query.get("start") or query.get("t") or parse_qs(url.fragment).get("t")
+
+    if times:
+        timestamp = times[0]
+        if re.fullmatch(r"[0-9]{1,7}", timestamp):
+            params["start"] = int(timestamp)
+        elif duration := re.fullmatch(r"(?:([0-9]{1,7})h)?(?:([0-9]{1,7})m)?(?:([0-9]{1,7})s)?", timestamp):
+            hours, minutes, seconds = (int(part or 0) for part in duration.groups())
+            params["start"] = hours * 3600 + minutes * 60 + seconds
 
     return {
-        "video_id": video, "embed_url": embed_url, "title": "YouTube",
-        "layout": "vertical" if path[0] == "shorts" else "video",
+        "video_id": video,
+        "embed_url": urlunsplit(("https", "www.youtube.com", f"/embed/{video}", urlencode(params), "")),
+        "title": "YouTube",
+        "layout": "vertical" if route == "shorts" else "video",
     }
 
 

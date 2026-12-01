@@ -114,12 +114,16 @@ class TestMarkdownEmbeds(SimpleTestCase):
             "https://youtube.com/shorts/qW9Drpr9bgI",
             "https://youtube.com/live/qW9Drpr9bgI",
             "https://youtube.com/embed/qW9Drpr9bgI",
-            "https://www.youtube-nocookie.com/embed/qW9Drpr9bgI",
         ):
             with self.subTest(url=url):
                 document = BeautifulSoup(markdown_text(url), "html.parser")
                 self.assertIsNotNone(document.iframe)
                 self.assertEqual(document.iframe["src"], "https://www.youtube.com/embed/qW9Drpr9bgI")
+
+    def test_youtube_preserves_fragment_timestamp(self):
+        url = "https://www.youtube.com/embed/qW9Drpr9bgI"
+        document = BeautifulSoup(markdown_text(url + "#t=22s"), "html.parser")
+        self.assertEqual(document.iframe["src"], url + "?start=22")
 
     def test_youtube_timestamps_survive_markdown_query_escaping(self):
         for query, seconds in (
