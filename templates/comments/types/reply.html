@@ -35,7 +35,7 @@
                     {{ comment.created_at | cool_date }}
                 </a>
 
-                {% if comment.author == post.author %}
+                {% if comment.author_id == post.author_id or comment.author.slug in post.coauthors %}
                     {% include "users/widgets/hat_author.html" %}
                 {% endif %}
 
