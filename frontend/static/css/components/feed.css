@@ -249,12 +249,6 @@
         outline: auto;
     }
 
-    .feed-post-header .link-favicon {
-        height: 1.5em;
-        width: 1.6em;
-        padding: 0;
-    }
-
     .feed-post a {
         z-index: 1;
     }

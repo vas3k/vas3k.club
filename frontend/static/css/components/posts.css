@@ -59,6 +59,22 @@
     word-break: break-word;
 }
 
+.post-link-heading > .link-favicon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 110%;
+    height: 1em;
+    margin-inline-end: 0.15em;
+    padding: 0;
+    vertical-align: -0.15em;
+    object-fit: contain;
+}
+
+    .post-link-heading > .link-favicon i {
+        font-size: 1em;
+    }
+
 .post-underpost-disclaimer {
     width: 90%;
     text-align: center;

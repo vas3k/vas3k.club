@@ -5,9 +5,9 @@
 
 {# this type in inherited from "question" #}
 {% block post_title %}
-    {% link_icon post %}
-    &rarr;
-    <h1 class="post-inline-title">{{ post.title | rutypography }}</h1>
+    <h1 class="post-inline-title post-link-heading">
+        {% link_icon post %} {{ post.title | rutypography }}
+    </h1>
 {% endblock %}
 
 {% block post_text %}

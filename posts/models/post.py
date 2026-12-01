@@ -65,7 +65,7 @@ class Post(models.Model, ModelDiffMixin):
     TYPE_TO_PREFIX = {
         TYPE_POST: "",
         TYPE_INTRO: "Интро",
-        TYPE_LINK: "➜",
+        TYPE_LINK: "🔗",
         TYPE_QUESTION: "Вопрос:",
         TYPE_PROJECT: "Проект:",
         TYPE_EVENT: "Событие:",

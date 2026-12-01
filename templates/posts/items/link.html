@@ -3,10 +3,10 @@
 {% load text_filters %}
 <article class="block feed-post h-entry {% css_classes post %}">
     <div class="feed-post-header">
-        <div class="feed-post-title">
+        <div class="feed-post-title post-link-heading">
             {% if post.is_pinned %}<i class="fas fa-thumbtack"></i>{% endif %}
 
-            {% link_icon post %} &rarr; <a href="{% url "show_post" post.type post.slug %}" class="p-name post-title-link">{{ post.title | rutypography }}</a>
+            {% link_icon post %} <a href="{% url "show_post" post.type post.slug %}" class="p-name post-title-link">{{ post.title | rutypography }}</a>
 
             {% if post.label %}
                 {% include "posts/widgets/label.html" with label=post.label %}

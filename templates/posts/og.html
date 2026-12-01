@@ -281,7 +281,7 @@
                     {% endif %}
                 </div>
             {% endif %}
-            <h1 class="title"><a href="{% url 'show_post' post.type post.slug %}">{% if post.type == "link" %}🔗 {% elif post.prefix %}{{ post.prefix }} {% endif %}{{ post.title|truncatechars:180 }}</a></h1>
+            <h1 class="title"><a href="{% url 'show_post' post.type post.slug %}">{% if post.prefix %}{{ post.prefix }} {% endif %}{{ post.title|truncatechars:180 }}</a></h1>
             {% if post.metadata.badges %}
                 <div class="rewards">
                     {% include "badges/widgets/badges.html" with badges=post.metadata.badges badge_size="big" %}
