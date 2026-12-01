@@ -1,5 +1,4 @@
 from base64 import urlsafe_b64encode
-from urllib.parse import quote
 
 from django import template
 from django.conf import settings
@@ -105,10 +104,9 @@ def link_icon(post):
             return mark_safe(f"""<span class="link-favicon">{icon}</span>""")
 
     if parse_favicon_url(post.image):
-        favicon = escape(quote(post.image, safe="/:?#[]@!$&*+,;=%"))
-        return mark_safe(f"""<span class="link-favicon" style="background-image: url('{favicon}');"></span>""")
+        return mark_safe(f'<img class="link-favicon" src="{escape(post.image)}" alt="🔗">')
 
-    return mark_safe("""<span class="link-favicon"><i class="fas fa-link"></i></span>""")
+    return mark_safe('<span class="link-favicon">🔗</span>')
 
 
 @register.simple_tag()

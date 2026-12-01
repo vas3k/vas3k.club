@@ -588,7 +588,7 @@ input[type=range]:focus::-ms-fill-upper {
     footer .link-favicon,
     .network .link-favicon,
     .intro .link-favicon,
-    .post-header .link-favicon,
+    .post-header a .link-favicon,
     .landing .link-favicon,
     .people .link-favicon,
     .feed-sidebar .link-favicon {

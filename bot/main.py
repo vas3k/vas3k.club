@@ -2,6 +2,7 @@ import logging
 import os
 import sys
 import django
+import httpx
 
 # IMPORTANT: this should go before any django-related imports (models, apps, settings)
 # These lines must be kept together till THE END
@@ -13,6 +14,7 @@ django.setup()
 
 from django.conf import settings
 from telegram import Update
+from telegram.request import HTTPXRequest
 from telegram.constants import ParseMode
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackContext, filters, \
     CallbackQueryHandler, ChatMemberHandler
@@ -49,7 +51,10 @@ async def private_message(update: Update, context: CallbackContext) -> None:
 
 def build_application(base_url: str | None = None) -> Application:
     """Build Application with all handlers registered. Does not start polling/webhook."""
-    builder = Application.builder().token(settings.TELEGRAM_TOKEN)
+    transport = httpx.AsyncHTTPTransport(retries=1, limits=httpx.Limits(max_connections=256))
+    request = HTTPXRequest(httpx_kwargs={"transport": transport})
+    builder = Application.builder().token(settings.TELEGRAM_TOKEN).request(request)
+
     if base_url:
         builder = builder.base_url(base_url)
     application = builder.build()
