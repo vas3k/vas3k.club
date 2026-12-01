@@ -63,11 +63,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 110%;
+    font-size: 143%;
     height: 1em;
     margin-inline-end: 0.15em;
     padding: 0;
-    vertical-align: -0.15em;
+    vertical-align: -0.1em;
     object-fit: contain;
 }
 
