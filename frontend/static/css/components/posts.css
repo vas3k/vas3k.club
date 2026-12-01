@@ -474,6 +474,36 @@
     }
 }
 
+.social-embed {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin-inline: auto;
+}
+
+    .social-embed > iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+    }
+
+    .social-embed-vertical {
+        max-width: 500px;
+        aspect-ratio: 9 / 16;
+    }
+
+    .social-embed-audio {
+        height: 352px;
+        aspect-ratio: auto;
+    }
+
+    @media only screen and (max-width: 570px) {
+        .social-embed-vertical {
+            width: calc(100% - 20px);
+        }
+    }
+
 .text-body figcaption {
     font-family: var(--sans-font);
     color: var(--text-color);

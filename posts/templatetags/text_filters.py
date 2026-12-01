@@ -10,7 +10,7 @@ from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from typus import ru_typus
 
-from common.regexp import YOUTUBE_RE
+from common.embeds import parse_youtube_url
 from common.markdown.markdown import markdown_text
 
 register = template.Library()
@@ -143,10 +143,8 @@ def resized_image(value, arg="full"):
 
 @register.filter
 def youtube_id(value):
-    youtube_match = YOUTUBE_RE.match(value)
-    if youtube_match:
-        return youtube_match.group(1) or ""
-    return ""
+    youtube = parse_youtube_url(value)
+    return youtube["video_id"] if youtube else ""
 
 
 @register.filter()

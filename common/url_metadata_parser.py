@@ -46,7 +46,7 @@ def parse_url_preview(url: str) -> Optional[ParsedURL]:
 def parse_html_preview(url: str, html: str | bytes) -> Optional[ParsedURL]:
     soup = BeautifulSoup(html, "html.parser")
 
-    canonical = get_meta_link(soup, rel="canonical") or url
+    canonical = urljoin(url, get_meta_link(soup, rel="canonical") or url)
     title = (
         get_meta_content(soup, property="og:title")
         or get_meta_content(soup, name="twitter:title")
@@ -78,7 +78,7 @@ def parse_html_preview(url: str, html: str | bytes) -> Optional[ParsedURL]:
 
     return ParsedURL(
         url=canonical,
-        domain=urlparse(canonical).netloc,
+        domain=(urlparse(canonical).hostname or "").lower(),
         title=strip_tags(title).strip(),
         favicon=strip_tags(favicon),
         summary="",

@@ -3,7 +3,7 @@ import html
 from mistune.util import striptags
 
 from common.markdown.club_renderer import ClubRenderer
-from common.regexp import YOUTUBE_RE
+from common.embeds import parse_youtube_url
 
 
 class EmailRenderer(ClubRenderer):
@@ -15,11 +15,18 @@ class EmailRenderer(ClubRenderer):
         return f"""<img src="{html.escape(url)}" alt="{alt}" width="600" border="0"><br>{html.escape(title or "")}"""
 
     def youtube(self, url, text="", title=None):
-        youtube_match = YOUTUBE_RE.match(url)
-        youtube_id = html.escape(youtube_match.group(1) or "")
+        youtube_id = parse_youtube_url(url)["video_id"]
+
+        if not youtube_id:
+            label = title or html.unescape(text or url)
+            return f'<a href="{html.escape(url)}">{html.escape(label)}</a>'
+
         return f'<a href="{html.escape(url)}"><span class="ratio-16-9 video-preview" ' \
                f'style="background-image: url(\'https://img.youtube.com/vi/{html.escape(youtube_id)}/0.jpg\');">' \
                f'</span></a><br>{html.escape(title or "")}'
+
+    def social(self, url, data, text="", title=None):
+        return f'<a href="{html.escape(url)}">{html.escape(title or data["title"])}</a>'
 
     def video(self, url, text="", title=None):
         fallback = html.escape(html.unescape(striptags(text)))

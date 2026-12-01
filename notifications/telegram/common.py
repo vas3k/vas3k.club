@@ -7,7 +7,7 @@ from telegram.error import TelegramError
 from django.conf import settings
 from django.template import loader
 
-from common.regexp import IMAGE_RE
+from common.embeds import find_image_urls
 from notifications.telegram.bot import bot
 
 log = logging.getLogger(__name__)
@@ -46,7 +46,7 @@ def send_telegram_message(
     link_preview_options = LinkPreviewOptions(is_disabled=disable_preview)
     reply_parameters = ReplyParameters(message_id=reply_to_message_id) if reply_to_message_id else None
 
-    images_in_message = IMAGE_RE.findall(text)
+    images_in_message = find_image_urls(text)
 
     try:
         if len(images_in_message) == 1 and len(text) < PHOTO_TEXT_LIMIT:

@@ -1,4 +1,5 @@
 from base64 import urlsafe_b64encode
+from urllib.parse import quote
 
 from django import template
 from django.conf import settings
@@ -8,8 +9,7 @@ from django.urls import reverse
 from django.utils.html import escape, strip_tags
 from django.utils.safestring import mark_safe
 
-from common.embeds import CUSTOM_ICONS, CUSTOM_PARSERS
-from common.regexp import FAVICON_RE
+from common.embeds import CUSTOM_ICONS, parse_embed_url, parse_favicon_url, parse_youtube_url, parse_social_url
 from common.markdown.markdown import markdown_text, markdown_plain, markdown_tg
 from posts.helpers import extract_any_image
 from posts.models.post import Post
@@ -97,28 +97,31 @@ def feed_ordering_url(room, label_code, post_type, ordering_type):
 
 @register.simple_tag()
 def link_icon(post):
-    if post.metadata:
-        if post.metadata.get("domain") in CUSTOM_ICONS:
-            icon = CUSTOM_ICONS[post.metadata["domain"]]
+    url = parse_embed_url(post.url)
+    domain = url.hostname if url else ""
+
+    for host, icon in CUSTOM_ICONS.items():
+        if domain == host or domain.endswith("." + host):
             return mark_safe(f"""<span class="link-favicon">{icon}</span>""")
 
-    if post.image and FAVICON_RE.fullmatch(post.image):
-        return mark_safe(f"""<span class="link-favicon" style="background-image: url('{escape(post.image)}');"></span>""")
+    if parse_favicon_url(post.image):
+        favicon = escape(quote(post.image, safe="/:?#[]@!$&*+,;=%"))
+        return mark_safe(f"""<span class="link-favicon" style="background-image: url('{favicon}');"></span>""")
 
     return mark_safe("""<span class="link-favicon"><i class="fas fa-link"></i></span>""")
 
 
 @register.simple_tag()
 def link_summary(post):
-    if not post.metadata or not any(map(post.metadata.get, ['title', 'url', 'description'])):
+    if not post.url:
         return ""
 
     embed = ""
-    if post.metadata.get("domain") in CUSTOM_PARSERS:
-        parser = CUSTOM_PARSERS[post.metadata["domain"]]
-        if parser.get("do_not_parse"):
-            return ""
-        embed = parser["template"].render(parser["data"](post))
+
+    player = parse_youtube_url(post.url) or parse_social_url(post.url)
+
+    if player:
+        embed = loader.get_template("posts/embeds/iframe.html").render(player)
 
     summary_template = loader.get_template("posts/embeds/summary.html")
     return summary_template.render({
