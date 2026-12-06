@@ -160,7 +160,7 @@ The main point of interaction is the [Issues page](https://github.com/vas3k/vas3
 
 If you want to contribute but don't know where to start — come to the chat and just ask!
 
-> The official development language at the moment is Russian, because 100% of our users speak it. We don't want to introduce unnecessary barriers for them. But we are used to writing commits and comments in English and we won't mind communicating with you in it.
+> We use English for code, source comments, commit messages and developer documentation. The UI and Club discussions are in Russian. Feel free to report issues or discuss proposals in Russian.
 
 ## 🔐 Security and vulnerabilities
 

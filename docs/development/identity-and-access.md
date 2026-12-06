@@ -1,0 +1,17 @@
+# Identity, access and personal data
+
+## Resolve the actor
+
+The Club uses `users.User` and its own sessions. `club.middleware.me` calls `authorized_user_with_session` and attaches `request.me` and `request.my_session`. `authorized_user_with_session` reads the token from cookies or the query string and resolves a cached or stored `Session`. A visitor can have neither. Use the Club decorators under `authn/decorators/`. Django’s `request.user` and `login_required` do not implement this flow.
+
+- HTML views use `require_auth` and the relevant role decorator. `check_user_permissions` handles signed-out visitors, allowed path prefixes and redirects for banned, expired or incomplete accounts. Keep onboarding and renewal routes reachable.
+- JSON views use `api()`. A service token acts as the app owner. A bearer token selects the token user. Otherwise the cookie identity can apply. Check required scopes and use the resolved actor even when a browser session is absent.
+- Telegram handlers look up a linked Club member from the Telegram identity. A Telegram group role grants no website role by itself.
+
+## Authorize the operation
+
+Use `get_access_denied_reason` for the shared account checks and the domain’s own predicates for object access. Admission and paid time have separate meanings. Check draft access, public audience, private profiles and room filtering where the resource is read. Repeat authorization on the write endpoint. [Member states](../community/membership-and-profiles.md)
+
+## Privacy and verification
+
+Scope private notes to the writer. Check serializer fields, rendered props, search, notifications and logs before exposing data. For new stored personal data review `generate_data_archive` in `gdpr/archive.py` and `delete_user_data` in `gdpr/forget.py`. Verify both allowed and denied callers, especially token requests without a session.

@@ -1,0 +1,22 @@
+# Django pages, React islands and CSS
+
+## Page lifecycle
+
+Django owns navigation, HTML, initial data and form submission. Use native controls and small JS behaviors for simple interactions. For stateful UI, mount an independent function component. Keep plain JavaScript and JSX with Vite’s native pipeline. Keep the existing multi-page architecture. Do not introduce an SPA, client router, global store, TypeScript, Babel or a separate test transpiler.
+
+1. Put a default export in `frontend/src/components/<Name>.jsx`. The glob in `frontend/src/core/islands.js` discovers top-level JSX files. Browser helpers live under `frontend/src/lib/`.
+2. In the Django template use `{% load react %}` and `{% react "Name" prop_name=value %}`. The tag escapes JSON and camel-cases top-level keyword names. Shape nested fields explicitly and pass only data visible to this viewer.
+3. `frontend/src/main.js` starts the loader. It finds unmounted `data-island` elements, imports the matching file and mounts a root. `data-prop-*` overrides are strings and `data-json-*` overrides are parsed JSON.
+4. Preserve named inputs and bound values across invalid submissions. Use `ClubApi` for JSON actions and named Django URLs. Keep normal POST redirects, moderator actions, OpenID and RSS/JSON outputs independent of the browser bundle.
+
+## Interaction
+
+Derive values during render and handle actions in event handlers. Use effects for external systems. Mirror props in state only for explicitly initial values. Clean up listeners, timers, object URLs, requests, Mapbox and EasyMDE instances. Preserve existing map algorithms and hidden coordinates.
+
+Preserve reply drafts, mentions, uploads and the pending click handler during lazy loading. Focus within the opening interaction on mobile. Keep the native textarea path in `MarkdownEditor.jsx` for iOS, touch iPads, Android and narrow screens. Full post editors use a separate `.markdown-editor-full` initializer in `frontend/src/App.js` with EasyMDE and mobile `contenteditable` input. Reply portals affect layout, including `.reply-form-container` in the battle `reply-form` grid area. Support touch, keyboard and pointer input equally. Use real controls, accessible labels, visible errors, IME-safe shortcuts and reduced-motion support.
+
+## Styling and build
+
+- Read `theme.css`, `base.css`, `layout.css` and relevant feature styles under `frontend/static/css/`. Reuse existing widgets and primitives such as `content`, `block`, `block-header`, `button`, `form-row` and `text-body`. Keep tokens in `theme.css`, shared primitives in `base.css` and grids in `layout.css`. Style Headless UI with Club CSS. Prefer shared classes over duplicate rules or new inline styles. Avoid new UI kits, CSS frameworks and parallel design systems.
+- Import new feature rules from `components/<feature>.css` in `index.css`. Leave legacy `components.css` alone. Preserve indented, flat selectors for children and modifiers. Do not flatten the hierarchy or convert it to Sass, CSS nesting or a new naming scheme. Follow the existing 570px mobile breakpoint and light, system and dark themes. Keep `templates/layout.html` and `ThemeSwitcher.jsx` aligned.
+- Use `{% static %}` for assets under `frontend/static/images/` and `frontend/static/webfonts/`. Keep styles and images out of `frontend/src/`. Django Vite loads the JS and CSS entries. Verify bundle changes with `make build-frontend`. Generated `frontend/static/dist/` is build output.

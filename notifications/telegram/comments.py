@@ -69,7 +69,7 @@ def notify_on_comment_created(comment):
         )
 
     # post top level comments to "rooms" (if necessary)
-    if not comment.reply_to and not comment.post.is_draft:
+    if not comment.reply_to and not comment.post.is_draft and not comment.post.is_waiting_for_moderation:
         if comment.post.room_id and comment.post.room.chat_id and comment.post.room.send_new_comments_to_chat:
             send_telegram_message(
                 chat=Chat(id=comment.post.room.chat_id),
