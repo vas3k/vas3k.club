@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
 from types import SimpleNamespace
+from xml.etree import ElementTree
 
+from bs4 import BeautifulSoup
 from django.test import TestCase, Client, SimpleTestCase
 
 from posts.rss import NewPostsRss
@@ -69,15 +71,30 @@ class TestNewPostsRss(TestCase):
 
         self.assertIn("rss_private", content)
 
+    def test_public_markdown_in_both_feeds(self):
+        text = (
+            "First **paragraph**.\n\n![Harbour](https://example.com/port.jpg)\n\n"
+            "[Second](https://example.com/) & <script>alert(1)</script>"
+        )
+        _create_post("rss_article", self.user, text=text)
+
+        for url in ("/posts.rss", f"/user/{self.user.slug}/posts.rss"):
+            with self.subTest(url=url):
+                feed = ElementTree.fromstring(self.client.get(url).content)
+                body = BeautifulSoup(feed.findtext("channel/item/description"), "html.parser")
+                self.assertEqual(body.p.strong.text, "paragraph")
+                self.assertEqual(body.img["src"], "https://example.com/port.jpg")
+                self.assertEqual(body.a["href"], "https://example.com/")
+                self.assertIsNot(body.p, body.a.parent)
+                self.assertIsNone(body.script)
+                self.assertIn("& <script>", body.get_text())
+
     def test_description_is_truncated(self):
-        long_text = "A" * 6000
+        long_text = "**" + "A" * 6000 + "**"
         _create_post("rss_long", self.user, text=long_text)
 
-        content = self.client.get("/posts.rss").content.decode()
-
-        self.assertIn("rss_long", content)
-        self.assertIn("A" * 5000, content)
-        self.assertNotIn("A" * 5001, content)
+        feed = ElementTree.fromstring(self.client.get("/posts.rss").content)
+        self.assertEqual(feed.findtext("channel/item/description"), "<p><strong>" + "A" * 5000 + "</strong></p>")
 
     def test_intro_posts_excluded(self):
         _create_post("rss_intro", self.user, type=Post.TYPE_INTRO)
@@ -130,7 +147,7 @@ class TestRssPrivacy(SimpleTestCase):
     def test_public_body_is_bounded_and_escaped(self):
         post = SimpleNamespace(is_public=True, text="Public text " * 1000, description="Short teaser")
         description = str(NewPostsRss().item_description(post))
-        self.assertEqual(len(description), 5000)
+        self.assertEqual(len(BeautifulSoup(description, "html.parser").get_text()), 5000)
         self.assertNotEqual(description, post.description)
 
     def test_members_body_never_enters_rss(self):

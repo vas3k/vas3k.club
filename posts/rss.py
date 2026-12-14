@@ -1,8 +1,7 @@
 from django.contrib.syndication.views import Feed
-from django.utils.html import escape
+from django.utils.text import Truncator
 
-from common.markdown.markdown import markdown_plain
-
+from common.markdown.markdown import markdown_email
 from posts.models.post import Post
 
 
@@ -29,7 +28,7 @@ class NewPostsRss(Feed):
 
     def item_description(self, item):
         if item.is_public:
-            return escape(markdown_plain(item.text)[:5000])
+            return Truncator(markdown_email(item.text)).chars(5000, truncate="", html=True)
 
         return item.description
 
