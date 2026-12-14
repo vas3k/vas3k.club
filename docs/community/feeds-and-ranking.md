@@ -19,6 +19,8 @@ Keep ordering names in `club/urls.py` aligned with `sort_feed` in `posts/helpers
 
 ## Wider distribution
 
+The general and per-author RSS feeds show the title and link for members-only posts, including weekly digests. The description explains how to get access without exposing the body or teaser.
+
 Telegram top, [digest sections](../../notifications/digests.py) and channel selection each build their own candidate sets. Some digest sections accept enough community votes in place of approval. Others require approval.
 
 `send_best_post` looks up the UTC weekday and hour in `WEEKLY_SCHEDULE`. An empty slot skips publication. The shared candidate query requires approved, published, generally visible posts and excludes selected types and prior announcements for the target channel. It can include room posts. Recent ranking, AI selection and historical selection choose their own templates. Automatic and manual sends share the per-channel marker in post metadata.

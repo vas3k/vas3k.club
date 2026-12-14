@@ -64,12 +64,18 @@ class TestNewPostsRss(TestCase):
         self.assertNotIn("rss_pending", content)
         self.assertNotIn("rss_none", content)
 
-    def test_private_post_shown_in_rss(self):
-        _create_post("rss_private", self.user, is_public=False)
+    def test_private_posts_and_weekly_digest_hide_content_in_both_feeds(self):
+        digest = "<style>table { border: 0 }</style><table><tr><td>Private digest</td></tr></table>"
+        _create_post("rss_private", self.user, is_public=False, text="Private post", html="<p>Private post</p>")
+        _create_post("rss_digest", self.user, type=Post.TYPE_WEEKLY_DIGEST, is_public=False, text=digest, html=digest)
 
-        content = self.client.get("/posts.rss").content.decode()
-
-        self.assertIn("rss_private", content)
+        for url in ("/posts.rss", f"/user/{self.user.slug}/posts.rss"):
+            with self.subTest(url=url):
+                content = self.client.get(url).content.decode()
+                self.assertIn("rss_private", content)
+                self.assertIn("rss_digest", content)
+                self.assertNotIn("Private", content)
+                self.assertNotIn("table", content)
 
     def test_public_markdown_in_both_feeds(self):
         text = (
@@ -131,13 +137,6 @@ class TestUserPostsRss(TestCase):
         self.assertNotIn("urss_pending", content)
         self.assertNotIn("urss_none", content)
 
-    def test_private_post_shown_in_user_rss(self):
-        _create_post("urss_private", self.user, is_public=False)
-
-        content = self.client.get(f"/user/{self.user.slug}/posts.rss").content.decode()
-
-        self.assertIn("urss_private", content)
-
     def test_nonexistent_user_returns_404(self):
         response = self.client.get("/user/no_such_user/posts.rss")
         self.assertEqual(response.status_code, 404)
@@ -153,4 +152,7 @@ class TestRssPrivacy(SimpleTestCase):
     def test_members_body_never_enters_rss(self):
         post = SimpleNamespace(is_public=False, text="PRIVATE BODY MUST STAY PRIVATE " * 100,
                                description="Existing public teaser")
-        self.assertEqual(NewPostsRss().item_description(post), post.description)
+        description = NewPostsRss().item_description(post)
+        self.assertTrue(description)
+        self.assertNotIn(post.description, description)
+        self.assertNotIn("PRIVATE BODY", description)
