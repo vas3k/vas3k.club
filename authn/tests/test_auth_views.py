@@ -1,7 +1,11 @@
+import re
 import unittest
 import uuid
 from datetime import datetime, timedelta
+from html import unescape
+from urllib.parse import urlencode
 
+from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 from django.http.response import HttpResponseNotAllowed, HttpResponseBadRequest
@@ -55,6 +59,52 @@ class ViewsAuthTests(TestCase):
         response = self.client.get(reverse("login"))
         self.assertRedirects(response=response, expected_url=f"/user/{self.new_user.slug}/",
                              fetch_redirect_response=False)
+
+    def test_login_authorised_with_safe_goto(self):
+        self.client.authorise()
+        goto = "/auth/openid/authorize?response_type=code&scope=openid&client_id=test_app&state=abc"
+
+        response = self.client.get(reverse("login"), data={"goto": goto})
+        self.assertRedirects(response=response, expected_url=goto, fetch_redirect_response=False)
+
+    def test_login_authorised_with_malicious_goto_redirects_to_profile(self):
+        self.client.authorise()
+
+        for malicious_goto in ("https://evil.com/phishing", "//evil.com"):
+            response = self.client.get(reverse("login"), data={"goto": malicious_goto})
+            self.assertRedirects(
+                response=response,
+                expected_url=f"/user/{self.new_user.slug}/",
+                fetch_redirect_response=False,
+            )
+
+    def test_access_denied_preserves_oauth_query_params_in_login_goto(self):
+        query = urlencode({
+            "response_type": "code",
+            "scope": "openid",
+            "client_id": "test_app",
+            "redirect_uri": "https://app.example/api/callback",
+            "state": "state123",
+        })
+        authorize_path = f"{reverse('openid_authorize')}?{query}"
+
+        denied_response = self.client.get(authorize_path)
+        self.assertEqual(denied_response.status_code, 200)
+
+        match = re.search(r'href="(/auth/login/\?goto=[^"]+)"', denied_response.content.decode())
+        self.assertIsNotNone(match)
+
+        login_url = unescape(match.group(1))
+        login_response = self.client.get(login_url)
+        expected_goto = f"{settings.APP_HOST}{authorize_path}"
+        self.assertEqual(login_response.context["goto"], expected_goto)
+
+        code = Code.create_for_user(user=self.new_user, recipient=self.new_user.email)
+        code_response = self.client.get(
+            reverse("email_login_code"),
+            data={"email": self.new_user.email, "code": code.code, "goto": login_response.context["goto"]},
+        )
+        self.assertRedirects(response=code_response, expected_url=expected_goto, fetch_redirect_response=False)
 
     def test_logout_success(self):
         self.client.authorise()

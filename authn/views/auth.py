@@ -3,6 +3,7 @@ from django.views.decorators.http import require_http_methods
 
 from authn.cache import clear_auth_token_cache
 from authn.decorators.auth import require_auth
+from authn.helpers import is_safe_url
 from authn.models.session import Session
 
 
@@ -15,6 +16,11 @@ def join(request):
 
 def login(request):
     if request.me:
+        goto = request.GET.get("goto")
+
+        if is_safe_url(goto):
+            return redirect(goto)
+
         return redirect("profile", request.me.slug)
 
     return render(request, "auth/login.html", {
