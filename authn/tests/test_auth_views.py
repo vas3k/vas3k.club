@@ -91,10 +91,11 @@ class ViewsAuthTests(TestCase):
         denied_response = self.client.get(authorize_path)
         self.assertEqual(denied_response.status_code, 200)
 
-        match = re.search(r'href="(/auth/login/\?goto=[^"]+)"', denied_response.content.decode())
-        self.assertIsNotNone(match)
+        login_links = re.findall(r'href="(/auth/login/[^"]*)"', denied_response.content.decode())
+        self.assertEqual(len(login_links), 2)
+        self.assertEqual(login_links[0], login_links[1])
 
-        login_url = unescape(match.group(1))
+        login_url = unescape(login_links[0])
         login_response = self.client.get(login_url)
         expected_goto = f"{settings.APP_HOST}{authorize_path}"
         self.assertEqual(login_response.context["goto"], expected_goto)

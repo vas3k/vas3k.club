@@ -26,6 +26,10 @@
     {% endif %}
 {% endblock %}
 
+{% block menu %}
+    {% include "common/menu-simplified.html" with login_goto_current_page=True %}
+{% endblock %}
+
 {% block content %}
     <div class="block access-denied">
         <h2>Эта страница доступна только участникам Клуба 🎩</h2>

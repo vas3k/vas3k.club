@@ -9,6 +9,6 @@
             <a href="{% url "landing" %}" class="hide-on-iphone">Что за Клуб?</a>
         {% endif %}
 
-        <a href="{% url "login" %}" class="button button-black">Войти</a>
+        <a href="{% url "login" %}{% if login_goto_current_page %}?goto={{ settings.APP_HOST }}{{ request.get_full_path|urlencode }}{% endif %}" class="button button-black">Войти</a>
     </span>
 </nav>
