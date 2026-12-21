@@ -10,6 +10,7 @@
 
 ## Working rules
 
+- Treat the current code as the source of truth. Follow the closest existing pattern. If none fits, use the examples in [VAS3K.md](VAS3K.md) to guide your decision.
 - Write the simplest explicit code that handles the actual inputs. Reuse existing code, UI and dependencies. Keep a local feature in its owning app. Do not introduce service or repository layers, speculative abstractions or a new utility file for a local change.
 - Extract utility helpers only with **3+ real call sites and 5+ meaningful lines**. Inline everything else. Never pad code or invent callers to qualify. Apply the same rule to shared React hooks. Framework entry points such as views, form cleaners and command handlers are exempt.
 - Keep helpers used in one file there. Put shared Python helpers in the owning app’s `helpers.py` or an existing shared module. Check for an existing implementation before adding one.
