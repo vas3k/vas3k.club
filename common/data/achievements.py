@@ -149,6 +149,12 @@ ACHIEVEMENTS = [
         "image": "https://vas3k.club/static/images/achievements/2025.webp",
         "style": "background-color: #A47764; font-size: 190%;",
     }),
+    ("2026", {
+        "name": "2026",
+        "description": "Призовое место в итогах 2026 года",
+        "image": "https://vas3k.club/static/images/achievements/2026.webp",
+        "style": "background-color: #110888; font-size: 190%;",
+    }),
     ("mic", {
         "name": "Золотой микрофон",
         "description": "За выступление на клубных ивентах, митапах или АМА в качестве оратора",
