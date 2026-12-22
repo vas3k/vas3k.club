@@ -77,6 +77,19 @@ class TestNewPostsRss(TestCase):
                 self.assertNotIn("Private", content)
                 self.assertNotIn("table", content)
 
+    def test_public_digest_as_text_in_both_feeds(self):
+        digest = (
+            "<html><head><title>Mail</title><style>table { border: 0 }</style></head>"
+            "<body><style>td { color: red }</style><table><tr><td>Week</td>"
+            "<td>One &amp; &lt;img&gt;</td></tr></table></body></html>"
+        )
+        _create_post("journal", self.user, type=Post.TYPE_WEEKLY_DIGEST, is_public=True, text=digest, html=digest)
+
+        for url in ("/posts.rss", f"/user/{self.user.slug}/posts.rss"):
+            with self.subTest(url=url):
+                feed = ElementTree.fromstring(self.client.get(url).content)
+                self.assertEqual(feed.findtext("channel/item/description"), "Week One &amp; &lt;img&gt;")
+
     def test_public_markdown_in_both_feeds(self):
         text = (
             "First **paragraph**.\n\n![Harbour](https://example.com/port.jpg)\n\n"
@@ -144,7 +157,8 @@ class TestUserPostsRss(TestCase):
 
 class TestRssPrivacy(SimpleTestCase):
     def test_public_body_is_bounded_and_escaped(self):
-        post = SimpleNamespace(is_public=True, text="Public text " * 1000, description="Short teaser")
+        post = SimpleNamespace(is_public=True, type=Post.TYPE_POST,
+                               text="Public text " * 1000, description="Short teaser")
         description = str(NewPostsRss().item_description(post))
         self.assertEqual(len(BeautifulSoup(description, "html.parser").get_text()), 5000)
         self.assertNotEqual(description, post.description)

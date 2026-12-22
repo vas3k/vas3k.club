@@ -1,4 +1,6 @@
+from bs4 import BeautifulSoup
 from django.contrib.syndication.views import Feed
+from django.utils.html import escape
 from django.utils.text import Truncator
 
 from common.markdown.markdown import markdown_email
@@ -27,6 +29,11 @@ class NewPostsRss(Feed):
         return title
 
     def item_description(self, item):
+        if item.is_public and item.type == Post.TYPE_WEEKLY_DIGEST:
+            digest = BeautifulSoup(item.text, "html.parser")
+            body = digest.body or digest
+            return escape(" ".join(body.stripped_strings)[:5000])
+
         if item.is_public:
             return Truncator(markdown_email(item.text)).chars(5000, truncate="", html=True)
 
