@@ -30,7 +30,7 @@ class NewPostsRss(Feed):
         if item.is_public:
             return Truncator(markdown_email(item.text)).chars(5000, truncate="", html=True)
 
-        return item.description
+        return "Эта страница доступна только участникам Клуба. Войди в Клуб, чтобы прочитать её."
 
     def item_pubdate(self, item):
         return item.published_at
