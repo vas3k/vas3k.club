@@ -19,7 +19,7 @@ Keep ordering names in `club/urls.py` aligned with `sort_feed` in `posts/helpers
 
 ## Wider distribution
 
-The general and per-author RSS feeds show the title and link for members-only posts. Ordinary members-only posts keep the access notice for all readers. Weekly digests show text to readers who can open the issue. Other readers see only the public Open Graph summary (`metadata.og_description`) or an empty description if none exists. Never derive a public summary from the private body.
+The general and per-author RSS feeds show the title and link for members-only posts. Readers who can open a post or weekly digest see a preview of its body. Other readers see only the public Open Graph summary (`metadata.og_description`) or an empty description if none exists. Never derive a public summary from the private body.
 
 Telegram top, [digest sections](../../notifications/digests.py) and channel selection each build their own candidate sets. Some digest sections accept enough community votes in place of approval. Others require approval.
 

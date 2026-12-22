@@ -42,44 +42,41 @@ class NewPostsRss(Feed):
         return title
 
     def item_description(self, item):
-        if item.type == Post.TYPE_WEEKLY_DIGEST:
-            if not item.can_view(self.reader):
-                return ""
+        if not item.can_view(self.reader):
+            return ""
 
-            if item.is_public or (self.reader and not get_access_denied_reason(self.reader)):
-                source = item.text
-            else:
-                source = (item.metadata or {}).get("og_description")
+        if item.is_public or (self.reader and not get_access_denied_reason(self.reader)):
+            if item.type != Post.TYPE_WEEKLY_DIGEST:
+                return Truncator(markdown_email(item.text)).chars(5000, truncate="", html=True)
 
-            if not isinstance(source, str) or not source:
-                return ""
+            source = item.text
+        else:
+            source = (item.metadata or {}).get("og_description")
 
-            digest = BeautifulSoup(source, "html.parser")
+        if not isinstance(source, str) or not source:
+            return ""
 
-            for tag in digest.find_all(["head", "title", "style", "script", "template"]):
-                tag.decompose()
+        document = BeautifulSoup(source, "html.parser")
 
-            body = digest.body or digest
+        for tag in document.find_all(["head", "title", "style", "script", "template"]):
+            tag.decompose()
 
-            for cell in body.find_all(["td", "th"]):
-                cell.insert_after(" ")
+        body = document.body or document
 
-            blocks = body.find_all([
-                "p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table",
-            ])
+        for cell in body.find_all(["td", "th"]):
+            cell.insert_after(" ")
 
-            for block in blocks:
-                block.insert_before("\u2029")
-                block.insert_after("\u2029")
+        blocks = body.find_all([
+            "p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table",
+        ])
 
-            paragraphs = body.get_text().split("\u2029") if blocks else body.get_text().splitlines()
-            lines = (" ".join(line.split()) for line in paragraphs)
-            return escape("\n\n".join(line for line in lines if line)[:5000])
+        for block in blocks:
+            block.insert_before("\u2029")
+            block.insert_after("\u2029")
 
-        if item.is_public:
-            return Truncator(markdown_email(item.text)).chars(5000, truncate="", html=True)
-
-        return "Эта страница доступна только участникам Клуба. Войди в Клуб, чтобы прочитать её."
+        paragraphs = body.get_text().split("\u2029") if blocks else body.get_text().splitlines()
+        lines = (" ".join(line.split()) for line in paragraphs)
+        return escape("\n\n".join(line for line in lines if line)[:5000])
 
     def item_pubdate(self, item):
         return item.published_at
