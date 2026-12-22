@@ -354,7 +354,7 @@ class TestCommentCreateAndEditEdgeCases(TestCase):
         self.assertEqual(response.status_code, 500)
         self.assertEqual(Comment.objects.filter(post=self.post).count(), 0)
 
-    @patch("comments.views.is_comment_rate_limit_exceeded", return_value=True)
+    @patch("comments.helpers.is_comment_rate_limit_exceeded", return_value=True)
     def test_create_comment_rate_limit_denied(self, _mock_rate_limit):
         client = HelperClient(self.other_user)
         client.authorise()

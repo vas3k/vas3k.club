@@ -1,7 +1,6 @@
 import logging
 
 from django.urls import reverse
-from django_q.tasks import async_task
 from telegram import LinkPreviewOptions, Update
 from telegram.constants import ParseMode
 from telegram.ext import CallbackContext
@@ -10,13 +9,11 @@ from bot.config import MIN_COMMENT_LEN, SKIP_COMMANDS, COMMENT_EMOJI_RE, POST_EM
 from bot.handlers.common import get_club_user, get_club_comment, get_club_post
 from bot.decorators import is_club_member, ensure_fresh_db_connection
 from club import settings
+from club.exceptions import AccessDenied, NotFound
+from comments.helpers import publish_comment
 from comments.models import Comment
 from comments.rate_limits import is_comment_rate_limit_exceeded
-from notifications.telegram.comments import notify_on_comment_created
 from posts.models.post import Post
-from posts.models.linked import LinkedPost
-from posts.models.views import PostView
-from search.models import SearchIndex
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +55,8 @@ async def reply_to_comment(update: Update, context: CallbackContext) -> None:
         log.info("Original comment not found. Skipping.")
         return None
 
-    if is_comment_rate_limit_exceeded(comment.post, user):
+    # closed posts and deleted comments are rejected on publishing with their own messages
+    if comment.post.is_commentable and not comment.is_deleted and is_comment_rate_limit_exceeded(comment.post, user):
         await update.message.reply_text(
             f"🙅‍♂️ Извините, вы комментировали слишком часто и достигли дневного лимита"
         )
@@ -76,31 +74,32 @@ async def reply_to_comment(update: Update, context: CallbackContext) -> None:
             return None
 
     # max 3 levels of comments are allowed
-    reply_to_id = comment.id
-    if comment.reply_to_id and comment.reply_to.reply_to_id:
-        reply_to_id = comment.reply_to_id
+    # (don't move replies to deleted comments, they must be rejected on publishing)
+    reply_to = comment
+    if not comment.is_deleted and comment.reply_to_id and comment.reply_to.reply_to_id:
+        reply_to = comment.reply_to
 
-    reply = Comment.objects.create(
-        author=user,
-        post=comment.post,
-        reply_to_id=reply_to_id,
-        text=f"@{comment.author.slug}, {text}",
-        useragent="TelegramBot (like TwitterBot)",
-        metadata={
-            "telegram": update.to_dict()
-        }
-    )
-    Comment.update_post_counters(reply.post)
-    PostView.increment_unread_comments(reply)
-    PostView.register_view(
-        request=None,
-        user=user,
-        post=reply.post,
-    )
-    SearchIndex.update_comment_index(reply)
-    LinkedPost.create_links_from_text(reply.post, text)
-
-    async_task(notify_on_comment_created, reply)
+    try:
+        reply = publish_comment(Comment(
+            author=user,
+            post=comment.post,
+            reply_to=reply_to,
+            text=f"@{comment.author.slug}, {text}",
+            useragent="TelegramBot (like TwitterBot)",
+            metadata={
+                "telegram": update.to_dict()
+            }
+        ))
+    except AccessDenied:
+        await update.message.reply_text(
+            "🙅‍♂️ Комментарии к этому посту закрыты"
+        )
+        return None
+    except NotFound:
+        await update.message.reply_text(
+            "😣 Этот комментарий удалили, ответить на него уже нельзя"
+        )
+        return None
 
     new_comment_url = settings.APP_HOST + reverse("show_comment", kwargs={
         "post_slug": reply.post.slug,
@@ -152,7 +151,7 @@ async def comment_to_post(update: Update, context: CallbackContext) -> None:
         )
         return None
 
-    reply = Comment.objects.create(
+    reply = publish_comment(Comment(
         author=user,
         post=post,
         text=text,
@@ -160,18 +159,7 @@ async def comment_to_post(update: Update, context: CallbackContext) -> None:
         metadata={
             "telegram": update.to_dict()
         }
-    )
-    Comment.update_post_counters(post)
-    PostView.increment_unread_comments(reply)
-    PostView.register_view(
-        request=None,
-        user=user,
-        post=post,
-    )
-    SearchIndex.update_comment_index(reply)
-    LinkedPost.create_links_from_text(post, text)
-
-    async_task(notify_on_comment_created, reply)
+    ))
 
     new_comment_url = settings.APP_HOST + reverse("show_comment", kwargs={
         "post_slug": reply.post.slug,
