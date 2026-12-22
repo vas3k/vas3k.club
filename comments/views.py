@@ -7,16 +7,13 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
-from django_q.tasks import async_task
 
 from authn.decorators.auth import require_auth
 from club.exceptions import AccessDenied, RateLimitException
 from comments.forms import CommentForm, ReplyForm, BattleCommentForm, edit_form_class_for_comment
+from comments.helpers import publish_comment
 from comments.models import Comment
-from comments.rate_limits import is_comment_rate_limit_exceeded
 from common.request import parse_ip_address, parse_useragent
-from notifications.telegram.comments import notify_on_comment_created
-from posts.models.linked import LinkedPost
 from posts.models.post import Post
 from posts.models.subscriptions import PostSubscription
 from posts.models.views import PostView
@@ -44,17 +41,6 @@ def create_comment(request, post_slug):
     if request.method == "POST":
         form = ProperCommentForm(request.POST)
         if form.is_valid():
-            if form.instance.reply_to and form.instance.reply_to.post_id != post.id:
-                raise AccessDenied(title="Нельзя ответить на комментарий из другого поста")
-
-            if is_comment_rate_limit_exceeded(post, request.me):
-                raise RateLimitException(
-                    title="🙅‍♂️ Вы комментируете слишком часто",
-                    message="Кажется, вы достигли своего лимита на количество комментариев в день. "
-                            "Пора притормозить и подумать действительно ли они того стоят...",
-                    data={"saved_text": request.POST.get("text")},
-                )
-
             comment = form.save(commit=False)
             comment.post = post
             if not comment.author:
@@ -62,7 +48,14 @@ def create_comment(request, post_slug):
 
             comment.ipaddress = parse_ip_address(request)
             comment.useragent = parse_useragent(request)
-            comment.save()
+
+            try:
+                publish_comment(comment)
+            except RateLimitException as ex:
+                ex.data["saved_text"] = request.POST.get("text")
+                raise
+
+            request.me.update_last_activity()
 
             # subscribe to top level comments
             if form.cleaned_data.get("subscribe_to_post"):
@@ -72,21 +65,6 @@ def create_comment(request, post_slug):
                     type=PostSubscription.TYPE_ALL_COMMENTS if post.author_id == request.me.id
                     else PostSubscription.TYPE_TOP_LEVEL_ONLY
                 )
-
-            # update the shitload of counters :)
-            request.me.update_last_activity()
-            Comment.update_post_counters(post)
-            PostView.increment_unread_comments(comment)
-            PostView.register_view(
-                request=request,
-                user=request.me,
-                post=post,
-            )
-            SearchIndex.update_comment_index(comment)
-            LinkedPost.create_links_from_text(post, comment.text)
-
-            # send all kind of notifications
-            async_task(notify_on_comment_created, comment)
 
             return redirect(comment.get_absolute_url())
         else:
