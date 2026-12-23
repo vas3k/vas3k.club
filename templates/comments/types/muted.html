@@ -1,4 +1,4 @@
-<div class="comment" id="comment-{{ comment.id }}">
+<div class="comment" id="comment-{{ comment.id }}"{% if comment.is_pinned %} data-pinned{% endif %}>
     <div class="comment-body-muted">
         🔇 Комментарий от замьюченного юзера...
     </div>

@@ -1109,6 +1109,11 @@
     padding-bottom: 40px;
 }
 
+    /* An empty list stays in HTML so that the first comment can appear without a page reload. */
+    .post-comments-list:not(:has(> *)) {
+        display: none;
+    }
+
 @media only screen and (max-width: 570px) {
     .post-comments-list {
         margin-left: -10px;

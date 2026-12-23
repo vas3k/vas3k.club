@@ -11,7 +11,10 @@ from search.models import SearchIndex
 
 def publish_comment(comment):
     if not comment.post.is_commentable and not comment.author.is_moderator:
-        raise AccessDenied(title="Комментарии к этому посту закрыты")
+        raise AccessDenied(
+            title="Комментарии к этому посту закрыты",
+            message="🙅‍♀️ Пока ты писал, обсуждение закрыли. Скопируй текст, если он тебе дорог",
+        )
 
     if comment.reply_to and comment.reply_to.is_deleted:
         raise NotFound(title="Нельзя ответить на удалённый комментарий")

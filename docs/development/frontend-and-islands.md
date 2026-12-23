@@ -7,13 +7,13 @@ Django owns navigation, HTML, initial data and form submission. Use native contr
 1. Put a default export in `frontend/src/components/<Name>.jsx`. The glob in `frontend/src/core/islands.js` discovers top-level JSX files. Browser helpers live under `frontend/src/lib/`.
 2. In the Django template use `{% load react %}` and `{% react "Name" prop_name=value %}`. The tag escapes JSON and camel-cases top-level keyword names. Shape nested fields explicitly and pass only data visible to this viewer.
 3. `frontend/src/main.js` starts the loader. It finds unmounted `data-island` elements, imports the matching file and mounts a root. `data-prop-*` overrides are strings and `data-json-*` overrides are parsed JSON.
-4. Preserve named inputs and bound values across invalid submissions. Use `ClubApi` for JSON actions and named Django URLs. Keep normal POST redirects, moderator actions, OpenID and RSS/JSON outputs independent of the browser bundle.
+4. Preserve named inputs and bound values across invalid submissions. Use `ClubApi` for JSON actions and named Django URLs. After inserting server-rendered HTML into a loaded page, as `ReplyForm.jsx` and `App.initializeCommentForm` do, call `mountIslands` and the `App` initializers with the new element as `root` so that existing elements are not initialized twice. Keep normal POST redirects, moderator actions, OpenID and RSS/JSON outputs independent of the browser bundle.
 
 ## Interaction
 
 Derive values during render and handle actions in event handlers. Use effects for external systems. Mirror props in state only for explicitly initial values. Clean up listeners, timers, object URLs, requests, Mapbox and EasyMDE instances. Preserve existing map algorithms and hidden coordinates.
 
-Preserve reply drafts, mentions, uploads and the pending click handler during lazy loading. Focus within the opening interaction on mobile. Keep the native textarea path in `MarkdownEditor.jsx` for iOS, touch iPads, Android and narrow screens. Full post editors use a separate `.markdown-editor-full` initializer in `frontend/src/App.js` with EasyMDE and mobile `contenteditable` input. Reply portals affect layout, including `.reply-form-container` in the battle `reply-form` grid area. Support touch, keyboard and pointer input equally. Use real controls, accessible labels, visible errors, IME-safe shortcuts and reduced-motion support.
+Preserve reply drafts, mentions, uploads and the pending click handler during lazy loading. When its form is reset, `MarkdownEditor.jsx` creates a new editor with the initial value. Focus within the opening interaction on mobile. Keep the native textarea path in `MarkdownEditor.jsx` for iOS, touch iPads, Android and narrow screens. Full post editors use a separate `.markdown-editor-full` initializer in `frontend/src/App.js` with EasyMDE and mobile `contenteditable` input. Reply portals affect layout, including `.reply-form-container` in the battle `reply-form` grid area. Support touch, keyboard and pointer input equally. Use real controls, accessible labels, visible errors, IME-safe shortcuts and reduced-motion support.
 
 ## Styling and build
 

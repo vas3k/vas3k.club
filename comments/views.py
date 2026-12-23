@@ -22,6 +22,8 @@ from search.models import SearchIndex
 log = logging.getLogger(__name__)
 
 
+# deprecated: comments are published through comments.json now,
+# this view is kept until 2027-02-01 for pages opened before the update
 @require_auth
 def create_comment(request, post_slug):
     post = get_object_or_404(Post, slug=post_slug)

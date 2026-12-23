@@ -56,12 +56,16 @@ class ReplyForm(forms.ModelForm):
         cleaned_data = super().clean()
 
         try:
-            reply_to = Comment.objects.get(id=cleaned_data["reply_to_id"])
+            reply_to = Comment.objects.get(id=cleaned_data.get("reply_to_id"))
         except Comment.DoesNotExist:
-            raise ValidationError("Ответ на неизвестный коммент")
+            raise ValidationError("😱 Комментарий удалили, отвечать больше некому")
 
         if reply_to.is_deleted:
-            raise ValidationError("Нельзя ответить на удалённый комментарий")
+            # this form also edits published replies, they already have a parent
+            raise ValidationError(
+                "Нельзя ответить на удалённый комментарий" if self.instance.reply_to_id
+                else "😱 Комментарий удалили, отвечать больше некому"
+            )
 
         self.instance.reply_to = reply_to
 
@@ -73,6 +77,10 @@ class BattleCommentForm(forms.ModelForm):
         label="На чьей вы стороне?",
         required=True,
         choices=[("a", "A"), ("b", "B")],
+        error_messages={
+            "required": "🤔 Непонятно, за кого ты. Выбери сторону",
+            "invalid_choice": "🤔 Непонятно, за кого ты. Выбери сторону",
+        },
     )
     title = forms.CharField(
         label="Кратко",
@@ -113,7 +121,7 @@ class BattleCommentForm(forms.ModelForm):
         cleaned_data = super().clean()
         self.instance.metadata = {
             "battle": {
-                "side": cleaned_data["battle_side"]
+                "side": cleaned_data.get("battle_side")
             }
         }
         return cleaned_data
