@@ -1,8 +1,7 @@
+from django.core.management import CommandError, call_command
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_http_methods
-
-from redis.exceptions import RedisError
 
 from authn.decorators.api import api
 from badges.models import UserBadge
@@ -154,12 +153,15 @@ def api_wrapped(request):
         # Club middleware also accepts session tokens in the URL.
         raise ApiAccessDenied(title="A Club session cookie or user OAuth access token is required")
 
+    headers = {"Cache-Control": "private, no-store"}
+
     try:
         report = wrapped_report(request.me)
-    except RedisError:
-        report = None
 
-    if report is None:
-        return JsonResponse({"error": {"code": "wrapped_unavailable"}}, status=503)
+        if report is None:
+            call_command("warm_wrapped", background=True)
+            return JsonResponse({"status": "pending"}, status=202, headers={**headers, "Retry-After": "6"})
+    except (CommandError, OSError, ValueError, KeyError, TypeError):
+        return JsonResponse({"error": {"code": "wrapped_unavailable"}}, status=503, headers=headers)
 
-    return JsonResponse(report, headers={"Cache-Control": "private, no-store"})
+    return JsonResponse(report, headers=headers)

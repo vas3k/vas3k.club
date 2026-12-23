@@ -1,11 +1,17 @@
+import fcntl
+import json
+import os
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.core.management import call_command
 from django.test import TransactionTestCase
 from django.urls import reverse
-from django_redis import get_redis_connection
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from authn.models.openid import OAuth2App, OAuth2Token
 from badges.models import Badge, UserBadge
@@ -18,17 +24,13 @@ from posts.models.votes import PostVote
 from rooms.models import Room
 from users.models.achievements import Achievement, UserAchievement
 from users.models.user import User
+from users.wrapped import wrapped_report
 
 
 class WrappedTests(TransactionTestCase):
     def setUp(self):
-        self.cache = get_redis_connection("default")
-        self.key = f"test:wrapped:{uuid4()}"
-        self.addCleanup(self.cache.delete, self.key)
-
-        for module in ("users.wrapped", "users.management.commands.warm_wrapped"):
-            self.enterContext(patch(f"{module}.SNAPSHOT", self.key))
-
+        self.snapshot = Path(self.enterContext(TemporaryDirectory())) / "wrapped2026.json"
+        self.enterContext(patch("users.wrapped.SNAPSHOT", self.snapshot))
         self.url = reverse("api_wrapped")
         self.reader = create_approved_user("reader")
         self.author = create_approved_user("writer")
@@ -75,16 +77,36 @@ class WrappedTests(TransactionTestCase):
         token = self.client.cookies.pop("token").value
         self.assertEqual(self.client.get(self.url, {"token": token}).status_code, 400)
 
-    def test_require_member_and_never_build_on_request(self):
+    def test_require_member_and_start_only_one_builder(self):
+        launch = self.enterContext(patch("users.management.commands.warm_wrapped.subprocess.Popen"))
         self.assertEqual(self.client.get(self.url).status_code, 400)
         service = {"X-Service-Token": self.app.service_token}
         self.assertEqual(self.client.get(self.url, headers=service).status_code, 400)
         login(self.client, self.author)
         self.assertEqual(self.client.get(self.url, headers=service).status_code, 400)
-        self.assertEqual(self.client.get(self.url).status_code, 503)
         self.assertEqual(self.client.post(self.url, headers=self.headers).status_code, 405)
+        launch.assert_not_called()
+
+        def keep_lock(*args, pass_fds, **kwargs):
+            self.child_fd = os.dup(pass_fds[0])
+            return launch.return_value
+
+        launch.side_effect = keep_lock
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.headers["Retry-After"], "6")
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+
+        try:
+            self.assertEqual(self.client.get(self.url, headers=self.headers).status_code, 202)
+            launch.assert_called_once()
+            self.warm()
+            self.assertFalse(self.snapshot.exists())
+        finally:
+            os.close(self.child_fd)
+
         self.assertEqual(self.client.get(self.url, headers=self.headers).status_code, 503)
-        self.assertFalse(self.cache.exists(self.key))
+        launch.assert_called_once()
         self.warm()
         report = self.get_report()
         self.assertEqual(report["reading"]["total"], 0)
@@ -96,6 +118,49 @@ class WrappedTests(TransactionTestCase):
         self.assertEqual(report["club_stats"], {"posts_starting_with_how": 0})
         User.objects.filter(id=self.reader.id).update(membership_expires_at=datetime.utcnow() - timedelta(days=1))
         self.assertEqual(self.client.get(self.url, headers=self.headers).json()["error"]["code"], "membership_expired")
+
+    def test_file_contains_only_global_statistics_and_personal_data_is_live(self):
+        post = self.post("Personal title")
+        self.warm()
+        raw = self.snapshot.read_bytes()
+        summary = json.loads(raw)
+        self.assertEqual(set(summary), {"year", "through", "generated_at", "top_posts", "club_stats", "thresholds"})
+        self.assertNotIn(str(self.reader.id), str(summary))
+        self.assertNotIn(str(self.author.id), str(summary))
+        self.assertNotIn(post.title, str(summary))
+        self.assertEqual(self.snapshot.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.get_report()["reading"]["total"], 0)
+        view = PostView.objects.create(user=self.reader, post=post)
+        PostView.objects.filter(id=view.id).update(first_view_at=self.when)
+        reply = Comment.objects.create(author=self.reader, post=post, text="new")
+        Comment.objects.filter(id=reply.id).update(created_at=self.when)
+        report = self.get_report()
+        self.assertNotIn("thresholds", report)
+        self.assertEqual(report["reading"]["total"], 1)
+        self.assertEqual(report["best"]["comments_total"], 1)
+        self.assertEqual(self.snapshot.read_bytes(), raw)
+
+    def test_failed_build_and_invalid_file(self):
+        with patch("users.wrapped.build_snapshot", return_value={"bad": object()}):
+            with self.assertRaises(TypeError):
+                self.warm()
+
+        self.assertFalse(self.snapshot.exists())
+        self.snapshot.write_text("{")
+        self.assertEqual(self.client.get(self.url, headers=self.headers).status_code, 503)
+
+    def test_manual_warmup_and_inherited_lock(self):
+        with self.snapshot.with_suffix(".lock").open("w+b") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+
+            with patch("users.management.commands.warm_wrapped.subprocess.Popen") as launch:
+                self.assertEqual(self.client.get(self.url, headers=self.headers).status_code, 202)
+                launch.assert_not_called()
+
+            call_command("warm_wrapped", lock_fd=os.dup(lock.fileno()))
+
+        self.assertTrue(self.snapshot.exists())
+        self.assertEqual(self.get_report()["reading"]["total"], 0)
 
     def test_infodesk_counts_distinct_questions_and_combines_both_roles(self):
         first = Room.objects.create(slug="first", title="First")
@@ -205,12 +270,13 @@ class WrappedTests(TransactionTestCase):
         self.assertTrue(cards[str(new.id)]["is_read"])
         self.assertTrue(cards[str(other.id)]["is_read"])
         self.assertEqual(report["club_stats"], {"posts_starting_with_how": 1})
-        self.assertEqual(self.cache.ttl(self.key), -1)
+        frozen = self.snapshot.read_bytes()
         self.post("Late insert")
 
         with self.assertNumQueries(0):
             self.warm()
 
+        self.assertEqual(self.snapshot.read_bytes(), frozen)
         self.assertEqual(self.get_report(), report)
         Post.objects.filter(id=new.id).update(visibility=Post.VISIBILITY_DRAFT)
         self.assertNotIn(str(new.id), [item["id"] for item in self.get_report()["top_posts"]])
@@ -257,6 +323,10 @@ class WrappedTests(TransactionTestCase):
         UserAchievement.objects.update(created_at=self.when)
         self.warm()
         report = self.get_report()
+        with CaptureQueriesContext(connection) as queries:
+            wrapped_report(self.reader)
+
+        self.assertLessEqual(len(queries), 17)
         self.assertEqual(report["through"], "2026-12-23")
         self.assertEqual(report["upvotes"]["given"], {
             "posts": 1, "comments": 1, "total": 2, "top_percent": 100, "bot_percent": 50,

@@ -6,7 +6,6 @@ SHELL := /bin/bash
 
 .PHONY: run-dev
 run-dev:  ## Run Django dev server
-	-uv run python manage.py warm_wrapped
 	uv run python manage.py runserver 0.0.0.0:8000
 
 .PHONY: run-queue
@@ -53,14 +52,12 @@ docker-run-dev:  ## Dev app container
 	python3 ./utils/wait_for_postgres.py
 	python3 manage.py migrate
 	python3 manage.py update_tags
-	-python3 manage.py warm_wrapped
 	python3 manage.py runserver 0.0.0.0:8000
 
 .PHONY: docker-run-production
 docker-run-production:  ## Production gunicorn (WSGI)
 	python3 manage.py migrate
 	python3 manage.py update_achievements
-	-python3 manage.py warm_wrapped
 	cp -r /app/frontend/static /tmp/
 	gunicorn club.wsgi:application \
 		-w 2 -k gthread --threads 2 \

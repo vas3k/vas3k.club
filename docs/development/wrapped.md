@@ -2,7 +2,7 @@
 
 ## Implementation scope
 
-Implement one read-only annual report in the Club Django repository, starting from `master`. Keep the existing profile API unchanged. Use the existing PostgreSQL models, Redis connection and Club authentication. No schema migration, new dependencies, scheduled job or mini-app changes are required.
+Implement one read-only annual report in the Club Django repository, starting from `master`. Keep the existing profile API unchanged. Use the existing PostgreSQL models and Club authentication. Cache only global statistics in a local JSON file. Calculate the authenticated member’s data on demand. No additional service, migration, volume or scheduled job is required.
 
 | File | Responsibility |
 | --- | --- |
@@ -10,8 +10,7 @@ Implement one read-only annual report in the Club Django repository, starting fr
 | `users/api.py` | Add the `api_wrapped` view. Authorize the caller and return the report or an error. |
 | `users/wrapped.py` (new) | Implement `build_snapshot(now)` for the whole Club and `wrapped_report(user)` for one authenticated member. |
 | `users/management/commands/warm_wrapped.py` (new) | Coordinate builders and publish a complete snapshot. |
-| `Makefile` | Run the warmup before starting the web server in all three web targets. |
-| `users/tests/test_wrapped.py` (new) | Test the route and management command against isolated PostgreSQL and Redis. |
+| `users/tests/test_wrapped.py` (new) | Test the route and management command with isolated PostgreSQL and a temporary snapshot path. |
 
 ## Request
 
@@ -32,9 +31,10 @@ Use the Club's `@api(require_auth=True)` as the outer decorator and `@require_ht
 | HTTP status | Meaning |
 | --- | --- |
 | 200 | Personal report with `Cache-Control: private, no-store` |
+| 202 | Global calculation in progress. Return `{"status":"pending"}` with `Retry-After: 6` and `Cache-Control: private, no-store`. The client retries the same authenticated GET. |
 | 400 | Missing or invalid credentials, or Club access denied. Check `error.code`, for example `membership_expired` |
 | 405 | Unsupported method |
-| 503 | Snapshot missing or Redis read failed. The response is `{"error":{"code":"wrapped_unavailable"}}` |
+| 503 | Snapshot unreadable, launch failed or a recent background attempt exited without publishing. The response is `{"error":{"code":"wrapped_unavailable"}}` |
 
 ## Response example
 
@@ -149,13 +149,13 @@ The example uses fictional data and shows one item per list. The response is a s
 }
 ```
 
-## Snapshot calculation
+## Global and personal calculations
 
 ### Time window
 
 Capture one timezone-aware UTC instant `now` for the entire build. Set `year = 2026`, `generated_at` to that instant and `through` to the earlier of the Berlin calendar date of `now` and 2026-12-25. Use `ZoneInfo("Europe/Berlin")`.
 
-The interval is half-open. Convert midnight on January 1 and midnight on the day **after** `through` from Berlin time to UTC, then remove timezone information because the Club stores naive UTC. Apply `field__gte=start` and `field__lt=end` for every field described as “in the window”. At the December cap this includes 2025-12-31T23:00:00Z and excludes 2026-12-25T23:00:00Z. Only rows present at snapshot time can contribute.
+The interval is half-open. Convert midnight on January 1 and midnight on the day **after** `through` from Berlin time to UTC, then remove timezone information because the Club stores naive UTC. Apply `field__gte=start` and `field__lt=end` for every field described as “in the window”. At the December cap this includes 2025-12-31T23:00:00Z and excludes 2026-12-25T23:00:00Z. The file freezes the global statistics and the reporting window. Personal queries use the same date bounds against current rows, so late inserts, edits and removals can affect personal results.
 
 ### ORM eligibility
 
@@ -167,11 +167,11 @@ The interval is half-open. Convert midnight on January 1 and midnight on the day
 | Comments eligible at build time | Visible comments with `created_at__lt=end` and `post__published_at__lt=end`. Apply the lower bound for authored comments and their bot share. |
 | Ranking group | `User.objects.filter(deleted_at__isnull=True, moderation_status=User.MODERATION_STATUS_APPROVED, membership_expires_at__gte=utc_now, last_activity_at__gte=start, last_activity_at__lt=end)`. Exclude `Q(is_banned_until__gt=utc_now) & ~Q(roles__contains=[User.ROLE_GOD])`. Here `utc_now` is the naive UTC build instant, even after December 25. |
 
-Initialize a zero record for every member in the ranking group. Also accumulate personal statistics for other member IDs encountered during calculation. Only the ranking step restricts its input to the group.
+Include the entire ranking group even when a score is zero. At request time, recheck the same eligibility predicates for the requesting member only. A change to last_activity_at or membership after the build may change individual eligibility. Members outside the group still receive their own activity.
 
 ### Monthly meme threads
 
-Resolve the following 2026 `Post.slug` values to a set of eligible post IDs once per build, in January through December order.
+Apply the same exclusions by exact `Post.slug` in global and personal queries. The 2026 monthly threads in January through December order are listed below.
 
 ```text
 30417 30701 30962 31250 31502 31759 31978 32241 32512 32755 33071 33345
@@ -195,16 +195,16 @@ Use the following source fields and ordering before applying list limits. In eac
 | `reading` | `PostView` with `user_id__isnull=False`, eligible post and `first_view_at` in the window. Count one row per member and post, including earlier publications. Repeat opens do not count. | First three posts by `first_view_at, post_id` |
 | `favorite_authors` | Count votes by voter and target author separately for posts and comments. Skip missing authors and the voter’s own ID. | `-count, author_id`, first 5 per voter per list |
 | `best.comments` | Eligible comments with `author_id__isnull=False` and `created_at` in the window. Annotate `Count("votes")` filtered by `votes__created_at` in the window. Keep comments with zero votes. | `-votes_in_year, id`, first 3 per author |
-| `badges` | `UserBadge.created_at` in the window. Append each row ID to the recipient's received list and, when `from_user_id` exists, to the sender's sent list. | `created_at, id`, all rows |
-| `achievements` | `UserAchievement.created_at` in the window with `achievement__is_visible=True`. Group by `user_id`. | `-created_at, id`, all rows |
+| `badges` | `UserBadge.created_at` in the window. Select rows sent or received by this member, subject to current target visibility. | `created_at, id`, all rows |
+| `achievements` | `UserAchievement.created_at` in the window with `achievement__is_visible=True`. Filter by this member’s `user_id`. | `-created_at, id`, all rows |
 
-**Reading activity.** Convert each first open from UTC to Berlin local time before counting ISO weekdays (Monday = 1) and months (January = 1). Choose the most frequent value in each group, breaking ties by the smaller number. Save the IDs of opened posts in the global top ten. The ownership override for `is_read` applies only to the response cards and never adds synthetic views to `reading.total`.
+**Reading activity.** Convert each first open from UTC to Berlin local time before counting ISO weekdays (Monday = 1) and months (January = 1). Choose the most frequent value in each group, breaking ties by the smaller number. Track the opened posts in the global top ten while preparing the response. The ownership override for `is_read` applies only to the response cards and never adds synthetic views to `reading.total`.
 
 **First-open quiz.** Return up to three distinct first opens in chronological order. The first is the correct answer. The next two supply alternatives. If there are only one or two opens, the client completes the choices from `top_posts` in rank order, excluding duplicates. The client shuffles the three cards and keeps the correct post and its time together. Skip the quiz if the first open is missing or three distinct cards are unavailable.
 
 **Title quiz.** The client fixes the answer to «Как». Return only `club_stats.posts_starting_with_how`. Count each eligible title published in the window once if its first word is exactly «как» after case folding. Ignore leading punctuation and emoji. Include titles outside the top ten. Exclude «Кактус» and titles where «как» occurs only later.
 
-**Votes.** Use `PostVote` and `CommentVote` by vote `created_at` in the window, including votes on older eligible content. Group by `user_id` and either `post__author_id` or `comment__author_id`. Credit the author whenever present and the voter whenever present. A missing voter can still contribute to received votes. Sum posts and comments for each total. Use the same grouped counts for favorite authors. Never use lifetime upvote counters.
+**Votes.** Use `PostVote` and `CommentVote` by vote `created_at` in the window, including votes on older eligible content. For global ranks group by voter and by target author separately. For personal results filter by this author for received counts and group this voter’s votes by author for favorites. Credit the author whenever present and the voter whenever present. A missing voter can still contribute to received votes. Sum posts and comments for each total. Use the same grouped counts for favorite authors. Never use lifetime upvote counters.
 
 **Comment count.** `best.comments_total` counts all eligible comments by the member in the window, including monthly meme threads. Use the same denominator as `best.bot_comment_percent`, before limiting the list to three. Return zero for members who wrote no comments.
 
@@ -226,64 +226,47 @@ For each metric, group members by score and walk scores in descending order. Add
 
 Return empty lists and zero counts for missing activity. Without first opens, `reading.first_posts` is empty and `most_active_weekday` and `most_active_month` are `null`. Without matching titles, `posts_starting_with_how` is zero.
 
-## Redis snapshot
+## Global file
 
-Use the raw Redis connection from `get_redis_connection("default")`. Store a single hash named `club:wrapped:2026:v5` with no expiry. Serialize each field independently as JSON with `DjangoJSONEncoder`. UUIDs become strings. Store only the following fields.
+Keep `/tmp/wrapped2026.json` private to the web container. All Gunicorn workers in `club_app` read the same file. The queue, cron, bots and mini-app have no filesystem dependency on it. Do not mount this directory into a public file server. No Wrapped data is stored in Redis.
 
-| Hash field | JSON value |
+| Key | JSON value |
 | --- | --- |
-| `summary` | Object with `year`, `through`, `generated_at`, `club_stats` as in the response and `top_posts` as ordered pairs `[post_id, votes_in_year]`. |
-| `str(user.id)` | One object per accumulated member, with the fields below. |
+| `year`, `through`, `generated_at` | The report year, Berlin cutoff and UTC generation instant. |
+| `top_posts` | Up to ten ordered pairs `[post_id, votes_in_year]`. |
+| `club_stats` | The title quiz count. |
+| `thresholds` | Each of `reading`, `received_posts`, `received_comments`, `received` and `given` maps to ordered `[top_percent, minimum_score]` pairs. Keep the lowest score per percentage after processing ties, at most 100 pairs per metric. |
 
-| Member field | Stored representation |
-| --- | --- |
-| `reading` | Response counters and activity peaks. Store `first_posts` as an ordered array of up to three `[naive_utc_first_view_at, post_id]` pairs. |
-| `read` | Array of top-post IDs first opened by this member, used internally for set membership. |
-| `upvotes` | Same as the response, including ranks and bot percentage. |
-| `favorite_authors.posts`, `favorite_authors.comments` | Ordered pairs `[author_id, count]`. |
-| `best.posts`, `best.comments` | Ordered pairs `[content_id, votes_in_year]`. Store `best.comments_total` and `best.bot_comment_percent` alongside them. |
-| `badges.received`, `badges.sent` | Arrays of `UserBadge.id` values. |
-| `achievements` | Array of `UserAchievement.id` values. |
-| `infodesk` | Both counters and the winning room slug in `favorite_room`, or `null` for no room. |
+Do not persist member IDs, personal statistics, text, author profiles, credentials or per-member offsets. Only global top post IDs are needed. Do not expose the thresholds to API clients.
 
-Keep titles, comment bodies, profile details, award notes, IP addresses, user agents and credentials out of the snapshot. For the title quiz, store only the number of titles starting with «Как».
+### Building and publishing
 
-### Startup and failure handling
+1. Start the server without a warmup. To precompute manually, run `docker exec club_app python3 manage.py warm_wrapped` in the running deployment or `uv run python manage.py warm_wrapped` in the local environment used by the server.
+2. On the first authorized GET with no file, start the same management command in a separate process inside the web container and return 202. Use a nonblocking exclusive file lock on `/tmp/wrapped2026.lock` shared with manual runs. Pass the open lock descriptor to the child across process startup. Other requests return 202 while the lock is held. Check for an existing file before and after acquiring the lock.
+3. In `transaction.atomic()`, issue `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY` before the first data query. Aggregate counts per user in PostgreSQL for global rankings. Keep only the counters needed for the cutoff calculation in memory. Do not load individual views or build personal reports here.
+4. Write the complete JSON to a private temporary file on the same filesystem and atomically replace the final path with mode 0600. Reuse an existing file without querying PostgreSQL. Recreating the container can discard it. A later manual run or the next authorized GET will rebuild it.
+5. The lock is released on process exit. If a background launch exits without a file, suppress automatic launches for the remainder of the first minute after launch and return 503. Manual runs can retry immediately. An unreadable or damaged file returns 503 and needs operator attention.
 
-1. Run `warm_wrapped` before web workers in `run-dev`, `docker-run-dev` and `docker-run-production`. Use `-uv run python manage.py warm_wrapped` for native development and `-python3 manage.py warm_wrapped` after Docker migrations and tag or achievement initialization. The leading Makefile minus lets the site start if warmup fails. For a direct Django launch, run `uv run python manage.py warm_wrapped` after migrations.
-2. If the hash exists, return immediately without querying PostgreSQL. Otherwise acquire `club:wrapped:2026:v5:lock` with a 1,800-second lease and a 30-second acquisition timeout. Check the hash again inside the lock. A process that cannot acquire the lock must not start another calculation.
-3. Inside `transaction.atomic()`, issue `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY` before the first data query. Build the complete mapping from this consistent snapshot.
-4. After the transaction succeeds, publish all fields with one `HSET` while still holding the lock. Release the lock on exit. An interrupted build must leave no partially populated report.
-5. Reuse an existing snapshot across restarts without refreshing it. A lost hash can be rebuilt on startup or by running the command manually. HTTP requests never trigger calculation. A later visit overwrites `last_activity_at`, so a rebuild after the cutoff cannot recover every historical visit.
+### Serving one report
 
-## Serving one report
+Read the global file once. Query each personal data source for `request.me` using the frozen Berlin window. For eligible members return the first percentage whose minimum is at most the member’s score, falling back to 100 if below all thresholds. Return null ranks if the group is empty or the member is ineligible.
 
-Read `summary` and `str(request.me.id)` together with one `HMGET`. Return the documented 503 for a missing summary or a Redis read error. A missing member field with a valid summary is a successful report with empty personal data and null ranks. Keep the shared top posts and quiz statistics.
+- Fetch the union of top, first and personal best post IDs in one visible post query. Set `is_own` for the author or a listed coauthor. Set `is_read` for owners or an actual first open in the window. Skip hidden global top posts without filling gaps. Check visibility of the earliest three opens without substituting a later first post when the original is hidden.
+- Select only visible awards where the member is the sender or recipient. Require a visible post for post badges or a visible comment with a visible parent for comment badges. Include the other party as `sender` or `recipient`. Omit notes.
+- Fetch all referenced non-deleted authors and contacts together. Return their slug, full name and avatar. Use null for missing post authors or contacts and omit missing favorite authors.
+- Select the member’s visible comments, achievements and favorite room using the predicates above. Preserve the documented UTC timestamp format and list ordering.
 
-Resolve display details from current PostgreSQL rows. Apply the same visibility predicates as above without reopening the reporting window. Preserve the cached order for ranked lists. Skip removed or ineligible entries without backfilling, reranking or changing frozen totals.
-
-- Fetch the union of top, first and personal best post IDs. Set `is_own` when `post.author_id == user.id` or the current member slug is in `post.coauthors`. Set `is_read` when owned or in the cached `read` set. Omit the internal `read` field. If the earliest post is unavailable, return `first_posts: []` so a later post cannot become the correct answer. Omit unavailable alternatives. Append one trailing `Z` to each UTC timestamp.
-- Require current primary authorship for personal best posts and comments. Return `Comment.text` and UTC `created_at` for visible comments.
-- Load only cached badge IDs with `from_user=user` or `to_user=user`. A comment badge requires a visible comment and uses its parent post title. A post badge requires `comment_id__isnull=True` and a visible post. Use `badge_id` as the code. Received items include `sender`, sent items include `recipient`. Omit notes.
-- Fetch all referenced profiles in one batch with `deleted_at__isnull=True`. Expose only `slug`, `full_name` and `get_avatar()` as `avatar`. Unavailable authors, senders and recipients become `null`. Omit unavailable favorites and add `upvotes` directly to each remaining favorite's profile.
-- Resolve the cached room slug to `Room.title` with `is_visible=True` at read time. A hidden or deleted room leaves the counters unchanged.
-- Fetch the member's cached achievement row IDs with `achievement__is_visible=True` and `select_related("achievement")`. Return the achievement code, name, image and description plus the award row's UTC timestamp. Apply the documented date and ID ordering to badges and achievements.
-
-### Performance requirements
-
-- Keep database query counts independent of the number of members and list items. Use one indexed lookup for monthly meme thread IDs and one bulk query per source during warmup (cohort, posts, views, two vote queries, comments, badges, achievements, questions and answers). Use filtered database counts and group votes by voter and author. Avoid a full scan for each member.
-- Stream rows with `iterator()`. Read views in chunks of 10,000 with just `user_id`, `post_id` and `first_view_at`. Retain counters and bounded selections for ranked lists. Keep all eligible badge and achievement IDs.
-- After authentication, allow one Redis report read and at most six batched SQL reads for display data (posts, badges, profiles, comments, achievements and the favorite room). Skip empty lookups. Do not fetch full post bodies or run annual aggregations on the request path.
+Keep SQL counts independent of list lengths. Personal requests must not calculate Club-wide ranks, rebuild the top ten or scan other members’ personal histories in Python. Use at most 17 batched SQL queries after authentication, including optional room resolution.
 
 ## Acceptance tests
 
-Use Django `TransactionTestCase`, a fixed build clock, real local PostgreSQL and Redis, and the Club helpers in `debug/utils_for_tests.py`. Use a unique Redis key per test for both writer and reader. Clean up only that test's keys. Exercise the registered route with Django's test client and invoke the management command for warmup.
+Use Django `TransactionTestCase`, a fixed build clock, real local PostgreSQL, and the Club helpers in `debug/utils_for_tests.py`. Patch `users.wrapped.SNAPSHOT` to an isolated temporary directory for both writer and reader. Exercise the registered route with Django's test client and invoke the management command for warmup.
 
 | Scenario | Expected result |
 | --- | --- |
 | Cookie and OAuth | A valid cookie returns its member’s report. A different valid bearer token wins over the cookie. Use two OAuth clients whose app owners differ from the token users. Each response belongs to its token user. An invalid or revoked bearer fails even with a valid cookie. |
 | Denied requests | Reject anonymous requests, URL-only session tokens, service credentials alone or with a cookie, deleted accounts and expired membership. Check `membership_expired`, authenticated POST 405 and successful GET `private, no-store`. |
-| Cold and empty reports | A missing summary or failed Redis read returns 503 without building. An empty snapshot and a missing member field retain the full response shape with the defaults above. |
+| Cold and empty reports | A cold authorized GET starts one background process and returns 202. Subsequent requests wait via 202. Check 503 on launch failure or invalid JSON and 200 with defaults for an empty history. |
 | Berlin dates | Check both exact UTC boundaries, a summer timestamp crossing Berlin midnight, a build before December 25 and a later build capped on December 25. An older publication first opened this year counts. |
 | Rankings and limits | Verify zero scores, ties, expired and absent members, and a single leader among three members (34%). Check the 10/5/3 limits, deterministic tie order and coauthor read override. |
 | Monthly meme threads | Use all 12 slugs and a regular thread with the same title. Only the regular thread competes. Check both vote directions, both favorite lists, personal bests and ranks. Keep first opens, activity, badge details and title counts. |
@@ -291,8 +274,8 @@ Use Django `TransactionTestCase`, a fixed build clock, real local PostgreSQL and
 | Title quiz | Include mixed case, leading emoji, repeated words, «КАКТУС» and hidden posts. Check that the only field is the first-word count. |
 | Votes and comments | Include votes on older content, votes outside the window, missing IPs, browser comments, bot comments outside the top three and a deleted comment. Verify totals and both bot denominators. |
 | Infodesk | Verify repeated replies, self-replies, publication, roomless questions, responses to older questions, Berlin cutoffs, a combined score tie and a room hidden after warmup. |
-| Awards and privacy | Verify badge directions, both target kinds, date order, visible achievements and absence of notes and private contact data. Hide a post or delete a comment after warmup and verify removal from the response without changing counts. |
-| Cache and concurrency | A second warmup after inserting new activity makes zero SQL queries and leaves the snapshot unchanged. Check Redis TTL `-1`. Two concurrent warmups must publish once. A failed build must not publish incomplete data. |
-| Query bounds | Compare empty and full reports. Count SQL queries around `wrapped_report(user)` separately from authentication. A full report stays within the six-query budget. |
+| Awards and privacy | Verify badge directions, both target kinds, date order, visible achievements and absence of notes and private contact data. Hide a post or delete a comment after warmup and verify removal from the response while the global file stays unchanged. |
+| Cache and concurrency | A second warmup after inserting new activity makes zero SQL queries and leaves the snapshot unchanged. Check file permissions, absence of per-member data and live updates to personal statistics. Two concurrent warmups must publish once. A failed build must not publish incomplete data. |
+| Query bounds | Compare empty and full reports. Count SQL queries around `wrapped_report(user)` separately from authentication. A full report stays within the 17-query budget. |
 
 Run `TESTS_RUN=true uv run python manage.py test users.tests.test_wrapped users.tests.test_api` from the repository root.
