@@ -13,6 +13,7 @@ Start with the [architecture](../../ARCHITECTURE.md) for process and domain owne
 
 ## Connect processes and data
 
+- [Club Wrapped 2026](wrapped.md) — build the annual snapshot and return the authenticated member's report.
 - [Queue workers and cron](queues-and-cron.md) — choose queued work or a scheduled command.
 - [Telegram applications](telegram-bots.md) — route Club bot updates and Справочная conversations.
 - [Notifications](notifications.md) — choose recipients, templates and transports.

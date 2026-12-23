@@ -1,3 +1,5 @@
+from django.core.management import CommandError, call_command
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_http_methods
 
@@ -9,6 +11,7 @@ from tags.models import Tag, UserTag
 from users.models.achievements import UserAchievement
 from users.models.friends import Friend
 from users.models.user import User
+from users.wrapped import wrapped_report
 
 
 def api_profile_user(request, user_slug):
@@ -135,3 +138,30 @@ def toggle_tag(request, tag_code):
         "is_active": is_active,
         "tag": {"code": tag.code, "name": tag.name, "color": tag.color},
     }
+
+
+@api(require_auth=True)
+@require_http_methods(["GET"])
+def api_wrapped(request):
+    if request.me.deleted_at:
+        raise ApiAccessDenied()
+
+    if request.oauth_token:
+        if request.oauth_token.token_type.lower() != "bearer":
+            raise ApiAccessDenied(title="A user OAuth access token is required")
+    elif not request.COOKIES.get("token"):
+        # Club middleware also accepts session tokens in the URL.
+        raise ApiAccessDenied(title="A Club session cookie or user OAuth access token is required")
+
+    headers = {"Cache-Control": "private, no-store"}
+
+    try:
+        report = wrapped_report(request.me)
+
+        if report is None:
+            call_command("warm_wrapped", background=True)
+            return JsonResponse({"status": "pending"}, status=202, headers={**headers, "Retry-After": "6"})
+    except (CommandError, OSError, ValueError, KeyError, TypeError):
+        return JsonResponse({"error": {"code": "wrapped_unavailable"}}, status=503, headers=headers)
+
+    return JsonResponse(report, headers=headers)
