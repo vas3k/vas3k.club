@@ -30,14 +30,14 @@ def notify_admins_on_chat_ban(user, chats, is_permanent):
     if user.slug:
         profile_url = settings.APP_HOST + user.get_absolute_url()
         header += f'\n<a href="{html.escape(profile_url)}">{html.escape(user.full_name)}</a>'
-    header += f"\nTelegram ID: <code>{html.escape(str(user.telegram_id))}</code>\n\nЧатов: {len(chats)}"
+    header += f"\nTelegram ID: <code>{html.escape(str(user.telegram_id))}</code>\n\nЧаты ({len(chats)}): "
 
     text = header
     for title in chats:
-        line = f"\n• {html.escape(title)}"
-        if len(text) + len(line) > NORMAL_TEXT_LIMIT:
+        title = html.escape(title)
+        if len(text) + len(title) + 2 > NORMAL_TEXT_LIMIT:
             send_telegram_message(chat=ADMIN_CHAT, text=text)
             text = header
-        text += line
+        text += title if text == header else f", {title}"
 
     send_telegram_message(chat=ADMIN_CHAT, text=text)

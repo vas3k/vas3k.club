@@ -39,11 +39,11 @@ def ban_user_in_all_chats(user: User, is_permanent=True):
         try:
             chat_member = bot.get_chat_member(room.chat_id, user.telegram_id)
             if chat_member:
+                was_member = chat_member.status in ACTIVE_CHAT_MEMBER_STATUSES and (
+                    chat_member.status != "restricted" or chat_member.is_member
+                )
                 if not is_permanent:
-                    if chat_member.status not in ACTIVE_CHAT_MEMBER_STATUSES:
-                        continue
-
-                    if chat_member.status == "restricted" and not chat_member.is_member:
+                    if not was_member:
                         continue
 
                     # Telegram ignores temporary ban expiry outside supergroups and channels.
@@ -88,7 +88,8 @@ def ban_user_in_all_chats(user: User, is_permanent=True):
                     until_date=until_date,
                 )
                 if is_ok:
-                    banned_chats.append(room.title)
+                    if was_member:
+                        banned_chats.append(room.title)
                     log.info(f"User {user.slug} banned in chat {room.slug}")
         except TelegramError as ex:
             log.warning(f"Failed to ban user {user.slug} in chat {room.slug}: {ex}")
