@@ -31,6 +31,7 @@ from godmode.pages.mass_achievement import mass_achievement
 from godmode.pages.mass_email import mass_email
 from godmode.pages.moderation import moderation
 from godmode.pages.sunday_posts import sunday_posts
+from godmode.pages.telegram_ban import telegram_ban
 from invites.models import Invite
 from misc.models import NetworkGroup, ProTip
 from posts.models.linked import LinkedPost
@@ -569,6 +570,13 @@ ADMIN = ClubAdmin(
             title="Разное",
             icon="😉",
             models=[
+                ClubAdminPage(
+                    title="Бан во всех чатах",
+                    icon="✈️",
+                    name="telegram_ban",
+                    view=telegram_ban,
+                    access_roles={User.ROLE_MODERATOR, User.ROLE_GOD},
+                ),
                 ClubAdminModel(
                     model=ProTip,
                     title="Про-типсы",

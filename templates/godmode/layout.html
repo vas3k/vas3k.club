@@ -20,11 +20,13 @@
                         </div>
                         <div class="godmode-group-items">
                             {% for item in group.models %}
-                                <span class="godmode-group-item">
-                                    <span>→ </span>
-                                    <span class="godmode-item-icon">{{ item.icon }}</span>
-                                    <a href="{{ item.get_absolute_url }}" class="godmode-item-name" onclick="document.getElementById('godmode').classList.remove('mobile-menu-opened')">{{ item.title }}</a>
-                                </span>
+                                {% if item.name != "telegram_ban" or me.is_moderator %}
+                                    <span class="godmode-group-item">
+                                        <span>→ </span>
+                                        <span class="godmode-item-icon">{{ item.icon }}</span>
+                                        <a href="{{ item.get_absolute_url }}" class="godmode-item-name" onclick="document.getElementById('godmode').classList.remove('mobile-menu-opened')">{{ item.title }}</a>
+                                    </span>
+                                {% endif %}
                             {% endfor %}
                         </div>
                     </div>
@@ -56,6 +58,12 @@
                             <span class="compose-type-icon">💌</span>
                             <span class="compose-type-name">Массовые рассылки</span>
                         </a>
+                        {% if me.is_moderator %}
+                            <a href="{% url "godmode_show_page" "telegram_ban" %}" class="compose-type">
+                                <span class="compose-type-icon">✈️</span>
+                                <span class="compose-type-name">Бан во всех чатах</span>
+                            </a>
+                        {% endif %}
                     </div>
                 {% endblock %}
             </div>

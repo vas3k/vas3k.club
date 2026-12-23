@@ -18,6 +18,7 @@ class TestBulkChatAction(TestCase):
                 membership_expires_at=datetime.now() + timedelta(days=5),
                 moderation_status=User.MODERATION_STATUS_APPROVED,
                 slug=f"bulk_user_{i}",
+                telegram_id=str(1000 + i),
             )
             self.users.append(user)
 

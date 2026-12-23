@@ -12,7 +12,7 @@ Godmode builds the admin sidebar and resolves requests from `ADMIN.groups` in `g
 
 ## Permissions and writes
 
-Godmode checks `ADMIN.access_roles` at entry. Model operations check `list_roles`, `create_roles`, `edit_roles` and `delete_roles` separately. Pages and actions use their own `access_roles`. Set action roles explicitly when the operation requires tighter access than the defaults. A model’s edit restriction does not propagate to its actions.
+Standalone pages require authentication before role checks and CSRF protection for POST. Godmode checks `ADMIN.access_roles` at entry. Model operations check `list_roles`, `create_roles`, `edit_roles` and `delete_roles` separately. Pages and actions use their own `access_roles`. Set action roles explicitly when the operation requires tighter access than the defaults. A model’s edit restriction does not propagate to its actions.
 
 Generic editing calls `admin_model.save_model(request, form)`. Creation calls `form.save()` directly. Keep model hooks with the registration and action effects in the handler. Keep generic dispatch in `godmode/views/main.py` domain-independent. [Registry classes](../../godmode/admin.py)
 

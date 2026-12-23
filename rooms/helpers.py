@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 from telegram.error import TelegramError
 
+from notifications.telegram.ban import notify_admins_on_chat_ban
 from notifications.telegram.bot import bot
 from rooms.models import Room
 from users.models.user import User
@@ -33,6 +34,7 @@ def ban_user_in_all_chats(user: User, is_permanent=True):
         log.warning(f"User {user.slug} has no telegram_id, can't ban")
         return
 
+    banned_chats = []
     for room in Room.objects.filter(chat_id__isnull=False):
         try:
             chat_member = bot.get_chat_member(room.chat_id, user.telegram_id)
@@ -86,9 +88,13 @@ def ban_user_in_all_chats(user: User, is_permanent=True):
                     until_date=until_date,
                 )
                 if is_ok:
+                    banned_chats.append(room.title)
                     log.info(f"User {user.slug} banned in chat {room.slug}")
         except TelegramError as ex:
             log.warning(f"Failed to ban user {user.slug} in chat {room.slug}: {ex}")
+
+    if banned_chats:
+        notify_admins_on_chat_ban(user, banned_chats, is_permanent)
 
 
 def unban_user_in_all_chats(user: User):
@@ -98,7 +104,7 @@ def unban_user_in_all_chats(user: User):
 
     for room in Room.objects.filter(chat_id__isnull=False):
         try:
-            is_ok = bot.unban_chat_member(room.chat_id, user.telegram_id)
+            is_ok = bot.unban_chat_member(room.chat_id, user.telegram_id, only_if_banned=True)
             if is_ok:
                 log.info(f"User {user.slug} unbanned in chat {room.slug}")
         except TelegramError as ex:

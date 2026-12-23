@@ -3,7 +3,7 @@ import html
 from django.conf import settings
 from django.urls import reverse
 
-from notifications.telegram.common import send_telegram_message, ADMIN_CHAT, VIBES_CHAT, Chat
+from notifications.telegram.common import send_telegram_message, ADMIN_CHAT, VIBES_CHAT, Chat, NORMAL_TEXT_LIMIT
 
 
 def notify_user_ban(user, days, reason):
@@ -23,3 +23,21 @@ def notify_admins_on_ban(user, days, reason):
 
     for chat in [ADMIN_CHAT, VIBES_CHAT]:
         send_telegram_message(chat=chat, text=text)
+
+
+def notify_admins_on_chat_ban(user, chats, is_permanent):
+    header = "⛔️ Юзер забанен во всех чатах" if is_permanent else "👢 Юзер кикнут из чатов"
+    if user.slug:
+        profile_url = settings.APP_HOST + user.get_absolute_url()
+        header += f'\n<a href="{html.escape(profile_url)}">{html.escape(user.full_name)}</a>'
+    header += f"\nTelegram ID: <code>{html.escape(str(user.telegram_id))}</code>\n\nЧатов: {len(chats)}"
+
+    text = header
+    for title in chats:
+        line = f"\n• {html.escape(title)}"
+        if len(text) + len(line) > NORMAL_TEXT_LIMIT:
+            send_telegram_message(chat=ADMIN_CHAT, text=text)
+            text = header
+        text += line
+
+    send_telegram_message(chat=ADMIN_CHAT, text=text)

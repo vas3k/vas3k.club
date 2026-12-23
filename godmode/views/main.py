@@ -1,4 +1,5 @@
 from django.http import Http404
+from django.views.decorators.csrf import csrf_protect
 from django.shortcuts import render, get_object_or_404, redirect
 from django.core.paginator import Paginator
 
@@ -204,6 +205,8 @@ def godmode_create_model(request, model_name):
     })
 
 
+@require_auth
+@csrf_protect
 def godmode_show_page(request, page_name):
     if not ADMIN.has_access(request.me):
         raise AccessDenied()

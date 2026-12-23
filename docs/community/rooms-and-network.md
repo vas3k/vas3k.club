@@ -24,3 +24,9 @@ The Club bot matches linked users and rooms by Telegram IDs. Join and leave upda
 ## Reconciliation
 
 `recalculate_chat_members` repairs presence from Telethon. Skip failed or incomplete lists. Inspect participant status even in a complete list. Exclude bots, departed users and bans that prevent reading. Retain restricted users who still belong and can read. Preserve live updates newer than the fetch start. [Reconciliation command](../../rooms/management/commands/recalculate_chat_members.py)
+
+## Bulk Telegram actions
+
+Run `uv run python manage.py bulk_chat_action --telegram-ids 123,456 --action list` for Telegram users, including people without a Club account. Alternatively use `--users` with comma-separated Club slugs or emails. The command and Godmode wrap raw Telegram IDs in unsaved `User` instances for the room helpers. They never create Club accounts. `ban` requests a permanent Telegram ban in each configured room. `unban` acts only on banned users. These actions leave Club account status alone.
+
+Moderators can queue a ban for one numeric Telegram ID from «✈️ Бан во всех чатах» on the Godmode homepage or under «Разное». «Навсегда» defaults to a permanent ban. Clearing it requests a temporary kick in supported chats. The page confirms queueing only. All callers of `ban_user_in_all_chats` report successful bans or kicks to the admin chat, always including the Telegram ID. For Club accounts, link the full name to the profile. Skip the report when no chat confirmed success.
