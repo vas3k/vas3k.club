@@ -71,6 +71,21 @@
             text-align: left !important;
         }
 
+    .compose-form-text .editor-toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
+
+        .compose-form-text .editor-columns i {
+            display: inline-block;
+            width: 4px;
+            height: 0.85em;
+            margin: 0 1px;
+            border-radius: 1px;
+            background: currentColor;
+        }
+
     .compose-form-text .CodeMirror,
     .compose-form-text .CodeMirror-focused,
     .compose-form-text .CodeMirror-scroll {

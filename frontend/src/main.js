@@ -1,4 +1,3 @@
-import "./vendor/inline-attachment";
 import App from "./App";
 import { mountIslands } from "./core/islands";
 import { collapseCommentThread, handleCommentThreadCollapseToggle } from "./lib/comments";

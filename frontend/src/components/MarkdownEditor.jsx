@@ -1,13 +1,15 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import ClubApi from "../lib/api.service";
-import { createMarkdownEditor, handleFormSubmissionShortcuts, imageUploadOptions } from "../lib/markdown-editor";
+import { createMarkdownEditor, handleFormSubmissionShortcuts } from "../lib/markdown-editor";
+import { attachUploads } from "../vendor/inline-attachment";
 import { isMobile } from "../lib/utils";
-import { initSettings, isFileAllowed, uploadFile } from "../vendor/inline-attachment";
+
+const EMPTY_SUGGESTIONS = { users: [], index: 0 };
 
 export default function MarkdownEditor({ value = "", focused = false, onChange, className = "" }) {
     const textarea = useRef(null);
     const notifyChange = useEffectEvent((text) => onChange?.(text));
-    const [suggestions, setSuggestions] = useState({ users: [], index: 0, top: 0, left: 0 });
+    const [suggestions, setSuggestions] = useState(EMPTY_SUGGESTIONS);
     const suggest = useRef(null);
     const insertSuggestion = useRef(null);
 
@@ -18,50 +20,11 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
         let disposed = false;
         let timer;
         let revision = 0;
-        let detachUpload;
         let mde;
         const notify = () => notifyChange(input.value);
         const grow = () => {
             input.style.height = "auto";
             input.style.height = `${input.scrollHeight}px`;
-        };
-        const settings = initSettings(imageUploadOptions);
-        if (fileInput) fileInput.accept = settings.allowedTypes.join();
-
-        const upload = (event) => {
-            for (const file of event.target.files) {
-                if (!isFileAllowed(file, settings)) continue;
-                input.value += `${input.value ? " " : ""}${settings.progressText}`;
-                notify();
-                grow();
-                const complete = (replacement) => {
-                    if (disposed) return;
-                    input.value = input.value.includes(settings.progressText)
-                        ? input.value.replace(settings.progressText, replacement)
-                        : `${input.value} ${replacement}`;
-                    notify();
-                    grow();
-                    input.focus();
-                };
-                uploadFile(
-                    file,
-                    settings,
-                    (xhr) => {
-                        try {
-                            const filename = JSON.parse(xhr.responseText)[settings.jsonFieldName];
-                            complete(
-                                filename
-                                    ? settings.urlText.replace(settings.filenameTag, filename)
-                                    : settings.errorText,
-                            );
-                        } catch {
-                            complete(settings.errorText);
-                        }
-                    },
-                    () => complete(settings.errorText),
-                );
-            }
-            event.target.value = "";
         };
 
         const authors = new Map();
@@ -84,14 +47,13 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
                 grow();
             }
             suggest.current = null;
-            setSuggestions({ users: [], index: 0 });
+            setSuggestions(EMPTY_SUGGESTIONS);
             if (mde) mde.codemirror.focus();
             else input.focus();
         };
         const onEditorChange = () => {
             const cm = mde?.codemirror;
-            if (cm) input.value = cm.getValue();
-            else grow();
+            if (!cm) grow();
             notify();
             clearTimeout(timer);
             const request = ++revision;
@@ -99,8 +61,10 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
             const beforeCursor = cm ? cm.getLine(cursor.line).slice(0, cursor.ch) : input.value.slice(0, cursor);
             const match = beforeCursor.match(/(?:^|\s)@([^\s@]*)$/);
             if (!match) {
-                suggest.current = null;
-                setSuggestions({ users: [], index: 0 });
+                if (suggest.current) {
+                    suggest.current = null;
+                    setSuggestions(EMPTY_SUGGESTIONS);
+                }
                 return;
             }
             const sample = match[1];
@@ -110,13 +74,13 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
                 to: cursor,
             };
             const show = (users) => {
-                if (!disposed && request === revision)
-                    setSuggestions({
-                        users,
-                        index: 0,
-                        top: Math.max(12, Math.min(coords.bottom, (window.visualViewport?.height || innerHeight) - 160)),
-                        left: Math.max(12, Math.min(coords.left, innerWidth - 280)),
-                    });
+                if (disposed || !suggest.current || request !== revision) return;
+                setSuggestions({
+                    users,
+                    index: 0,
+                    top: Math.max(12, Math.min(coords.bottom, (window.visualViewport?.height || innerHeight) - 160)),
+                    left: Math.max(12, Math.min(coords.left, innerWidth - 280)),
+                });
             };
             if (sample.length < 3) {
                 show(
@@ -127,6 +91,7 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
             } else {
                 show([]);
                 timer = setTimeout(async () => {
+                    if (!suggest.current) return;
                     try {
                         const data = await ClubApi.get(`/search/users.json?q=${encodeURIComponent(sample)}`);
                         show(data.users || []);
@@ -137,8 +102,6 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
             }
         };
         if (isMobile()) {
-            input.addEventListener("input", onEditorChange);
-            fileInput?.addEventListener("change", upload);
             grow();
             if (focused) {
                 input.focus();
@@ -146,25 +109,24 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
             }
         } else {
             mde = createMarkdownEditor(input, { toolbar: false });
-            detachUpload = window.inlineAttachment.editors.codemirror4.attach(mde.codemirror, {
-                ...imageUploadOptions,
-                fileInputEl: fileInput,
-            });
-            mde.codemirror.on("change", onEditorChange);
             if (focused) {
                 mde.codemirror.focus();
                 mde.codemirror.execCommand("goDocEnd");
             }
         }
+        const detachUpload = attachUploads(input, fileInput, mde?.codemirror);
+        input.addEventListener("input", onEditorChange);
         form?.addEventListener("keydown", handleFormSubmissionShortcuts);
         return () => {
             disposed = true;
             clearTimeout(timer);
             revision++;
             form?.removeEventListener("keydown", handleFormSubmissionShortcuts);
-            fileInput?.removeEventListener("change", upload);
             input.removeEventListener("input", onEditorChange);
-            detachUpload?.();
+            const draft = input.value;
+            detachUpload();
+            if (input.value !== draft) notify();
+            mde?.cleanup();
             mde?.toTextArea();
         };
     }, []);
@@ -173,7 +135,10 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
         <div
             className={className}
             onBlurCapture={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) setSuggestions({ users: [], index: 0 });
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                    suggest.current = null;
+                    setSuggestions(EMPTY_SUGGESTIONS);
+                }
             }}
             onKeyDownCapture={(event) => {
                 if (!suggestions.users.length || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
@@ -184,7 +149,8 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
                 if (event.key === "Enter" || event.key === "Tab") {
                     insertSuggestion.current(suggestions.users[suggestions.index]);
                 } else if (event.key === "Escape") {
-                    setSuggestions({ users: [], index: 0 });
+                    suggest.current = null;
+                    setSuggestions(EMPTY_SUGGESTIONS);
                 } else {
                     setSuggestions((current) => ({
                         ...current,

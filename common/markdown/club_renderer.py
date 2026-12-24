@@ -28,6 +28,12 @@ class ClubRenderer(mistune.HTMLRenderer):
         text = text.replace("\n", "<br>\n")  # Mistune 2.0 broke newlines, let's hack it =/
         return f"<p>{text}</p>\n"
 
+    def columns(self, text, count):
+        return f'<div class="text-columns text-columns-{count}">{text}</div>\n'
+
+    def column(self, text):
+        return f"<div>{text}</div>"
+
     def heading(self, text, level, **attrs):
         tag = f"h{level}"
         anchor = slugify(text[:24])

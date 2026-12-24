@@ -3,8 +3,6 @@ import Lightense from "lightense-images";
 import { isCommunicationForm } from "./lib/utils";
 import { getCollapsedCommentThreadsSet, collapseCommentThread } from "./lib/comments";
 
-const INITIAL_SYNC_DELAY = 50;
-
 const App = {
     onCreate() {
         this.initializeNavigation();
@@ -18,16 +16,7 @@ const App = {
         this.stabilizeAnchor();
         this.initializePostActions();
 
-        const registeredEditors = await this.initializeMarkdownEditor();
-
-        setTimeout(function () {
-            registeredEditors.forEach((editor) => {
-                // textarea value after navigation might be restored after codemirror inited
-                if (editor.element.value && !editor.codemirror.getValue()) {
-                    editor.codemirror.setValue(editor.element.value);
-                }
-            });
-        }, INITIAL_SYNC_DELAY);
+        await this.initializeMarkdownEditor();
     },
     initializeFavicon() {
         const svgFavicon = document.querySelector('link[type="image/svg+xml"]');
@@ -47,89 +36,8 @@ const App = {
         const elements = [...document.querySelectorAll(".markdown-editor-full")];
         if (!elements.length) return [];
 
-        const [
-            { default: EasyMDE },
-            { createFileInput, createMarkdownEditor, handleFormSubmissionShortcuts, imageUploadOptions },
-        ] = await Promise.all([import("easymde"), import("./lib/markdown-editor")]);
-        const fullMarkdownEditors = elements.reduce(
-            (editors, element) => {
-                const fileInputEl = createFileInput({ allowedTypes: imageUploadOptions.allowedTypes });
-                const editor = createMarkdownEditor(element, {
-                    autosave: {
-                        enabled: false,
-                    },
-                    hideIcons: ["preview", "side-by-side", "fullscreen", "guide"],
-                    showIcons: ["heading-2", "code"],
-                    toolbar: [
-                        {
-                            name: "bold",
-                            action: EasyMDE.toggleBold,
-                            className: "fa fa-bold",
-                            title: "Bold",
-                        },
-                        {
-                            name: "italic",
-                            action: EasyMDE.toggleItalic,
-                            className: "fa fa-italic",
-                            title: "Italic",
-                        },
-                        {
-                            name: "header",
-                            action: EasyMDE.toggleHeadingSmaller,
-                            className: "fas fa-heading",
-                            title: "Heading",
-                        },
-                        {
-                            name: "quote",
-                            action: EasyMDE.toggleBlockquote,
-                            className: "fas fa-quote-right",
-                            title: "Quote",
-                        },
-                        "|",
-                        {
-                            name: "list",
-                            action: EasyMDE.toggleUnorderedList,
-                            className: "fas fa-list",
-                            title: "List",
-                        },
-                        {
-                            name: "url",
-                            action: EasyMDE.drawLink,
-                            className: "fas fa-link",
-                            title: "Insert URL",
-                        },
-                        {
-                            name: "image",
-                            action: EasyMDE.drawImage,
-                            className: "fas fa-image",
-                            title: "Insert an image",
-                        },
-                        {
-                            name: "upload-file",
-                            action: () => {
-                                fileInputEl.click();
-                            },
-                            className: "fa fa-paperclip",
-                            title: "Upload image",
-                        },
-                        {
-                            name: "code",
-                            action: EasyMDE.toggleCodeBlock,
-                            className: "fas fa-code",
-                            title: "Insert code",
-                        },
-                    ],
-                });
-
-                editor.element.form.addEventListener("keydown", handleFormSubmissionShortcuts);
-                inlineAttachment.editors.codemirror4.attach(editor.codemirror, { ...imageUploadOptions, fileInputEl });
-
-                return [...editors, editor];
-            },
-            []
-        );
-
-        return fullMarkdownEditors;
+        const { createFullMarkdownEditor } = await import("./lib/markdown-editor");
+        return elements.map(createFullMarkdownEditor);
     },
     stylizeExternalLinks() {
         const internal = location.hostname.replace(/^www\./, "");

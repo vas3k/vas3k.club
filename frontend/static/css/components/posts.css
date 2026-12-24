@@ -490,6 +490,33 @@
     }
 }
 
+.text-columns {
+    --columns: 2;
+    --gap: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--gap);
+    margin: 1em 0;
+}
+
+    .text-columns > div {
+        flex: 0 0 calc((100% + var(--gap)) / var(--columns) - var(--gap));
+        min-width: min(100%, 100px);
+        text-align: center;
+    }
+
+    .text-body .text-columns figure {
+        width: 100%;
+        margin: 0;
+    }
+
+    @media only screen and (min-width: 571px) {
+        .text-columns-3 {
+            --columns: 3;
+        }
+    }
+
 .social-embed {
     display: block;
     width: 100%;
@@ -535,7 +562,7 @@
 }
 
 @media only screen and (min-width: 1100px) {
-    .image-wide {
+    .image-wide:not(.text-columns *) {
         max-width: none !important;
         width: 170% !important;
         position: relative;

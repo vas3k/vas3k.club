@@ -211,7 +211,6 @@ class PostLinkForm(AbstractPostForm):
                 "minlength": 350,
                 "maxlength": 50000,
                 "class": "markdown-editor-full",
-                "data-listen": "keyup",
                 "placeholder": "Напишите TL;DR чтобы сэкономить другим время."
                                "\n\nКоротко расскажите о чем ссылка, перечислите основные моменты, "
                                "которые вас зацепили, и почему каждый из нас должен пойти её прочитать."
@@ -501,7 +500,6 @@ class PostProjectForm(AbstractPostForm):
             attrs={
                 "maxlength": 500000,
                 "class": "markdown-editor-full",
-                "data-listen": "keyup",
                 "placeholder": "Расскажите подробности о вашем проекте!"
                                "\n- В чем его суть и как он помогает людям?"
                                "\n- Как появилась идея?"

@@ -1,11 +1,4 @@
-vi.mock("easymde", () => ({}));
 vi.mock("lightense-images", () => ({ default: vi.fn() }));
-vi.mock("../lib/markdown-editor", () => ({
-    createFileInput: vi.fn(),
-    createMarkdownEditor: vi.fn(),
-    handleFormSubmissionShortcuts: vi.fn(),
-    imageUploadOptions: { allowedTypes: [] },
-}));
 vi.mock("../lib/comments", () => ({
     getCollapsedCommentThreadsSet: vi.fn(() => new Set()),
 }));

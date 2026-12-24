@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from common.markdown.markdown import markdown_text, markdown_email
+from common.markdown.markdown import markdown_email, markdown_plain, markdown_text, markdown_tg
 
 
 class TestMarkdownImageCaption(SimpleTestCase):
@@ -34,3 +34,21 @@ class TestMarkdownImageCaption(SimpleTestCase):
         html = markdown_email("![Some **bold** words](https://i.vas3k.club/photo.jpg)")
 
         self.assertIn('alt="Some bold words"', html)
+
+
+class TestMarkdownTables(SimpleTestCase):
+    def test_keep_table_source_outside_html(self):
+        for table in (
+            "| A | B |\n| --- | --- |\n| **bold** | [link](https://example.com) |",
+            "A | B\n:--- | ---:\n*italic* | ~~text~~",
+        ):
+            with self.subTest(table=table):
+                self.assertEqual(markdown_plain(table), table)
+                self.assertEqual(markdown_tg(table), table)
+                self.assertIn("<table>", markdown_text(table))
+                self.assertIn("<table>", markdown_email(table))
+
+    def test_telegram_escapes_table_text(self):
+        table = "| A |\n| --- |\n| <b> & |"
+        self.assertEqual(markdown_plain(table), table)
+        self.assertIn("| &lt;b&gt; &amp; |", markdown_tg(table))
