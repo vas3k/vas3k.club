@@ -290,7 +290,9 @@ class WrappedTests(TransactionTestCase):
         newcomer = create_approved_user("newcomer")
         later = self.when + timedelta(seconds=1)
         User.objects.filter(id=newcomer.id).update(
-            created_at=later, last_activity_at=later, membership_expires_at=max(datetime.utcnow(), later) + timedelta(days=1),
+            created_at=later,
+            last_activity_at=later,
+            membership_expires_at=max(datetime.utcnow(), later) + timedelta(days=1),
         )
         post = self.post("Late post", author=newcomer, published_at=later)
         login(self.client, newcomer)
