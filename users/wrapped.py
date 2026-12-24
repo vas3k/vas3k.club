@@ -8,7 +8,8 @@ from math import ceil
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from django.db.models import Count, Max, Q
+from django.db.models import Count, Max, Q, Window
+from django.urls import reverse
 
 from badges.models import UserBadge
 from comments.models import Comment, CommentVote
@@ -45,6 +46,11 @@ def visible_comments():
     )
 
 
+def post_path(post_type, slug, comment_id=None):
+    path = reverse("show_post", kwargs={"post_type": post_type, "post_slug": slug})
+    return f"{path}#comment-{comment_id}" if comment_id else path
+
+
 def most_frequent(counts):
     return min(counts, key=lambda value: (-counts[value], value), default=None)
 
@@ -56,8 +62,9 @@ class WrappedWindow:
         self.end = midnight.astimezone(timezone.utc).replace(tzinfo=None)
         self.period = {"created_at__gte": self.start, "created_at__lt": self.end}
         self.active = User.objects.filter(
+            created_at__lte=generated_at,
             deleted_at__isnull=True, moderation_status=User.MODERATION_STATUS_APPROVED,
-            membership_expires_at__gte=generated_at, last_activity_at__gte=self.start, last_activity_at__lt=self.end,
+            membership_expires_at__gte=generated_at, last_activity_at__gte=self.start,
         ).exclude(Q(is_banned_until__gt=generated_at) & ~Q(roles__contains=[User.ROLE_GOD])).order_by()
         self.posts = visible_posts().filter(published_at__lt=self.end)
         self.comments = visible_comments().filter(created_at__lt=self.end, post__published_at__lt=self.end)
@@ -92,23 +99,34 @@ def build_snapshot(now):
         if first_word and first_word.group() == "как":
             starting_with_how += 1
 
-    cohort = set(window.active.values_list("id", flat=True))
+    cohort = dict(window.active.values_list("slug", "id"))
     views = window.views.filter(post_id__in=window.posts.values("id")).exclude(post__slug__in=MEME_THREAD_SLUGS)
     scores = {
         "reading": Counter(dict(views.values_list("user_id").annotate(total=Count("id")).order_by())),
+        "received_posts": Counter(),
+        "received_comments": Counter(dict(
+            window.votes["comments"].values_list("comment__author_id").annotate(total=Count("id")).order_by()
+        )),
         "given": Counter(),
     }
+    post_votes = window.votes["posts"].values_list("post__author_id", "post__coauthors").annotate(
+        total=Count("id"),
+    ).order_by()
 
-    for kind, votes in window.votes.items():
-        author = "post__author_id" if kind == "posts" else "comment__author_id"
-        scores[f"received_{kind}"] = Counter(dict(votes.values_list(author).annotate(total=Count("id")).order_by()))
+    for author_id, coauthors, total in post_votes:
+        recipients = {author_id} | {cohort[slug] for slug in coauthors if slug in cohort}
+
+        for recipient in recipients:
+            scores["received_posts"][recipient] += total
+
+    for votes in window.votes.values():
         scores["given"].update(dict(votes.values_list("user_id").annotate(total=Count("id")).order_by()))
 
     scores["received"] = scores["received_posts"] + scores["received_comments"]
     thresholds = {}
 
     for metric, counts in scores.items():
-        frequencies = Counter(counts[user_id] for user_id in cohort)
+        frequencies = Counter(counts[user_id] for user_id in cohort.values())
         rank = 0
         cutoffs = {}
 
@@ -203,13 +221,17 @@ def wrapped_report(user):
     thresholds = summary.pop("thresholds")
     top_ids = {item[0] for item in summary["top_posts"]}
     days, months, ranked_reads, read, first_posts = collect_reading(window, user, top_ids)
-    best_posts = list(window.rated_posts.filter(author=user).values_list("id", "votes_in_year")[:3])
-    post_ids = top_ids.union(str(post_id) for post_id, votes in best_posts)
+    best_posts = list(window.rated_posts.filter(
+        Q(author=user) | Q(coauthors__contains=[user.slug]),
+    ).exclude(type=Post.TYPE_INTRO).annotate(
+        posts_total=Window(Count("*")),
+    ).values_list("id", "votes_in_year", "posts_total", named=True)[:3])
+    post_ids = top_ids.union(str(item.id) for item in best_posts)
     post_ids.update(str(post_id) for viewed, post_id in first_posts)
     posts = {
         str(post.id): post
         for post in window.posts.filter(id__in=post_ids).values_list(
-            "id", "title", "author_id", "coauthors", named=True,
+            "id", "title", "author_id", "coauthors", "type", "slug", named=True,
         )
     }
     received = Counter()
@@ -218,17 +240,23 @@ def wrapped_report(user):
     favorites = {"posts": [], "comments": []}
 
     for kind, votes in window.votes.items():
-        author = "post__author_id" if kind == "posts" else "comment__author_id"
-        received[kind] = votes.filter(**{author: user.id}).count()
-        pairs = votes.filter(user=user).values_list(author).annotate(
+        target = "post" if kind == "posts" else "comment"
+        author = f"{target}__author_id"
+        recipient = Q(**{author: user.id})
+
+        if kind == "posts":
+            recipient |= Q(post__coauthors__contains=[user.slug])
+
+        received[kind] = votes.filter(recipient).count()
+        pairs = votes.filter(user=user).values_list(author, f"{target}__author__deleted_at").annotate(
             count=Count("id"), bot_count=Count("id", filter=Q(ipaddress__isnull=True)),
         ).order_by("-count", author)
 
-        for author_id, count, bot_count in pairs:
+        for author_id, deleted_at, count, bot_count in pairs:
             given[kind] += count
             bot_votes += bot_count
 
-            if author_id and author_id != user.id and len(favorites[kind]) < 5:
+            if author_id and not deleted_at and author_id != user.id and len(favorites[kind]) < 5:
                 favorites[kind].append((author_id, count))
 
     if not window.active.filter(id=user.id).exists():
@@ -238,7 +266,9 @@ def wrapped_report(user):
     counts = replies.aggregate(total=Count("id"), bot=Count("id", filter=Q(useragent="TelegramBot (like TwitterBot)")))
     best_comments = replies.exclude(post__slug__in=MEME_THREAD_SLUGS).annotate(
         votes_in_year=Count("votes", filter=Q(votes__created_at__gte=window.start, votes__created_at__lt=window.end)),
-    ).order_by("-votes_in_year", "id").values_list("id", "text", "created_at", "votes_in_year", named=True)[:3]
+    ).order_by("-votes_in_year", "id").values_list(
+        "id", "text", "created_at", "votes_in_year", "post__type", "post__slug", named=True,
+    )[:3]
     for_post = Q(comment_id__isnull=True, post_id__in=visible_posts().values("id"))
     for_comment = Q(comment_id__in=visible_comments().values("id"))
     awards = UserBadge.objects.filter(
@@ -263,7 +293,7 @@ def wrapped_report(user):
             own = post.author_id == user.id or user.slug in post.coauthors
             top_posts.append({
                 "id": post_id, "title": post.title, "author": authors.get(post.author_id), "upvotes": votes,
-                "is_own": own, "is_read": own or post_id in read,
+                "path": post_path(post.type, post.slug), "is_own": own, "is_read": own or post_id in read,
             })
 
     summary["top_posts"] = top_posts
@@ -319,13 +349,18 @@ def wrapped_report(user):
         },
         "favorite_authors": favorites,
         "best": {
+            "posts_total": best_posts[0].posts_total if best_posts else 0,
             "posts": [
-                {"id": str(post_id), "title": posts[str(post_id)].title, "upvotes": votes}
-                for post_id, votes in best_posts if str(post_id) in posts
+                {
+                    "id": str(item.id), "title": post.title, "path": post_path(post.type, post.slug),
+                    "upvotes": item.votes_in_year,
+                }
+                for item in best_posts if (post := posts.get(str(item.id)))
             ],
             "comments": [
                 {
                     "id": str(item.id), "text": item.text, "upvotes": item.votes_in_year,
+                    "path": post_path(item.post__type, item.post__slug, item.id),
                     "created_at": item.created_at.isoformat() + "Z",
                 }
                 for item in best_comments
