@@ -237,20 +237,15 @@
     }
 
     .post-layout-block .text-body {
-        grid-column-start: 1;
-        grid-column-end: 3;
-        grid-row-start: 2;
-        grid-row-end: 3;
-        justify-self: start;
+        grid-column: 1 / -1;
+        grid-row: 2;
+        min-width: 0;
     }
 
-        .post-layout-block .text-body-layout-notitle {
-            grid-column-start: 1;
-            grid-column-end: 2;
-            grid-row-start: 1;
-            grid-row-end: 3;
-            justify-self: start;
-        }
+    .post-layout-block .text-body-layout-notitle {
+        grid-column: 1;
+        grid-row: 1 / 3;
+    }
 
     .post-layout-block .post-footer {
         grid-column-start: 1;

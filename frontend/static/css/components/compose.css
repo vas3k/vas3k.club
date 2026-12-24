@@ -97,6 +97,13 @@
         --width: 100% !important;
     }
 
+    @media only screen and (min-width: 800px) {
+        .CodeMirror span[data-img-src]::after {
+            padding-top: min(var(--height), 100%);
+            background-position: center;
+        }
+    }
+
     .compose-vs {
         display: inline-block;
         padding: 5px 10px;

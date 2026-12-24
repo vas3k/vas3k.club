@@ -1,0 +1,378 @@
+.text-body {
+    --markdown-muted: color-mix(in srgb, var(--text-color) 80%, var(--bg-color));
+    --markdown-rule: color-mix(in srgb, var(--text-color) 32%, transparent);
+
+    position: relative;
+    font-style: normal;
+    color: var(--text-color);
+    font-family: var(--serif-font);
+    font-weight: 400;
+    max-width: 100%;
+    letter-spacing: 0.01rem;
+    overflow-wrap: anywhere;
+}
+
+.text-body-type-post {
+    font-size: 19px;
+    line-height: 1.67;
+    padding-top: 30px;
+}
+
+.text-body-layout-notitle {
+    padding-top: 0;
+}
+
+@media only screen and (max-width: 570px) {
+    .text-body {
+        font-size: 15px;
+        line-height: 1.6em;
+    }
+}
+
+.text-body :is(p, h1, h2, h3, h4, h5, h6, dl) {
+    width: 100%;
+    font-style: normal;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+.text-body p {
+    margin-block: 1.5em;
+}
+
+.text-body :is(strong, b, a) {
+    font-weight: 700;
+}
+
+.text-body a[target="_blank"] {
+    text-decoration: underline;
+}
+
+.text-body :is(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--sans-font);
+    letter-spacing: -0.02em;
+    line-height: 1.3em;
+    font-weight: 700;
+    margin: 2em auto 0.5em;
+    text-wrap: balance;
+}
+
+.text-body h1 {
+    font-size: 230%;
+    margin-top: clamp(80px, 15vw, 180px);
+    margin-bottom: clamp(24px, 4vw, 50px);
+    line-height: 1.4em;
+    text-align: center;
+}
+
+.text-body h2 {
+    font-size: 190%;
+    margin-top: clamp(60px, 11vw, 130px);
+    margin-bottom: clamp(18px, 3vw, 35px);
+    text-align: left;
+}
+
+.text-body h3 {
+    font-size: 150%;
+    margin-top: clamp(45px, 8.5vw, 100px);
+    margin-bottom: clamp(14px, 2vw, 20px);
+    text-align: left;
+}
+
+.text-body h4 {
+    font-size: 120%;
+    margin-top: clamp(35px, 6vw, 70px);
+    margin-bottom: 10px;
+    text-align: left;
+}
+
+.text-body :is(h5, h6) {
+    font-size: 100%;
+}
+
+.text-body :is(h1, h2, h3, h4, h5, h6) > a {
+    color: var(--text-color);
+    text-decoration: none;
+}
+
+.text-body hr {
+    display: block;
+    height: 1px;
+    border: 0;
+    border-top: 3px dashed var(--markdown-rule);
+    margin: 2em 0;
+    padding: 0;
+}
+
+.text-body :is(ul, ol) {
+    padding-inline-start: 1.6em;
+    font-weight: 400;
+    font-style: normal;
+}
+
+.text-body li {
+    margin-bottom: 0.75em;
+}
+
+.text-body li :is(ul, ol) {
+    padding-top: 0.5em;
+}
+
+.text-body dd {
+    margin-top: 10px;
+    margin-left: 20px;
+}
+
+.text-body dt {
+    margin-bottom: 20px;
+    line-height: 1.3em;
+    font-family: var(--sans-font);
+    font-weight: bold;
+    margin-top: 40px;
+    padding: 0;
+}
+
+.text-body blockquote {
+    font-size: 110%;
+    font-family: var(--sans-font);
+    border-left: solid 4px var(--opposite-block-bg-color);
+    padding-left: 15px;
+    margin: 2em 0;
+}
+
+.text-body blockquote blockquote {
+    font-size: inherit;
+    margin-block: 0.8em;
+}
+
+.text-body :is(blockquote, li) > :first-child {
+    margin-top: 0;
+}
+
+.text-body :is(blockquote, li) > :last-child {
+    margin-bottom: 0;
+}
+
+.text-body code {
+    font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", "Noto Color Emoji", monospace;
+}
+
+.text-body :not(pre) > code {
+    padding: 0.1em 0.3em;
+    border-radius: 0.3em;
+    background-color: color-mix(in srgb, currentColor 9%, transparent);
+    box-decoration-break: clone;
+}
+
+.text-body pre {
+    margin-block: 2em;
+}
+
+.text-body pre > code {
+    background-color: var(--markdown-code-bg);
+    color: var(--markdown-code-color);
+    padding: clamp(14px, 3vw, 20px) clamp(16px, 4vw, 25px);
+    border-radius: 20px;
+}
+
+.text-body figure {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 1em auto;
+    text-align: center;
+}
+
+@media only screen and (min-width: 800px) {
+    .text-body figure:not(.text-columns *) {
+        container-type: inline-size;
+    }
+
+    .text-body figure:not(.text-columns *) :is(img, video) {
+        max-height: 120cqw;
+    }
+}
+
+.text-columns {
+    --columns: 2;
+    --gap: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--gap);
+    margin: 1em 0;
+}
+
+    .text-columns > div {
+        flex: 0 0 calc((100% + var(--gap)) / var(--columns) - var(--gap));
+        min-width: min(100%, 100px);
+        text-align: center;
+    }
+
+    .text-columns figure {
+        margin: 0;
+    }
+
+    @media only screen and (min-width: 571px) {
+        .text-columns-3 {
+            --columns: 3;
+        }
+    }
+
+.social-embed {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin-inline: auto;
+}
+
+    .social-embed > iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+    }
+
+    .social-embed-vertical {
+        max-width: 500px;
+        aspect-ratio: 9 / 16;
+    }
+
+    .social-embed-audio {
+        height: 352px;
+        aspect-ratio: auto;
+    }
+
+    @media only screen and (max-width: 570px) {
+        .social-embed-vertical {
+            width: calc(100% - 20px);
+        }
+    }
+
+.text-body figure > :is(img, video) {
+    vertical-align: middle;
+}
+
+.text-body figcaption {
+    margin-top: 0.5em;
+    font: max(0.9em, 13px)/1.45 var(--sans-font);
+    color: var(--markdown-muted);
+}
+
+.text-body figure * {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+@media only screen and (min-width: 1100px) {
+    .text-body figure.image-wide:not(.text-columns *) {
+        --wide-width: min(170%, 90vw);
+        width: var(--wide-width);
+        margin-inline: calc((100% - var(--wide-width)) / 2);
+    }
+
+    .text-body-type-comment figure.image-wide:not(.text-columns *) {
+        --wide-width: min(170%, 80vw);
+    }
+}
+
+.text-body big {
+    font-size: 120%;
+}
+
+.text-body figure a {
+    border-bottom: none;
+    text-decoration: none;
+}
+
+.text-body strong > em {
+    font-size: 110%;
+    font-style: normal;
+    font-weight: 400;
+    vertical-align: bottom;
+    background-color: var(--opposite-bg-color);
+    color: var(--opposite-text-color);
+    padding: 4px 7px 5px;
+    line-height: 1.6em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.text-body strong > em a {
+    color: var(--opposite-text-color);
+}
+
+.text-body table {
+    display: block;
+    overflow-x: auto;
+    border-collapse: collapse;
+    margin-block: 1.5em;
+}
+
+.text-body :is(th, td) {
+    box-sizing: border-box;
+    min-width: 5em;
+    padding: 0.5em;
+    vertical-align: top;
+    text-align: left;
+}
+
+.text-body th {
+    font-size: 110%;
+}
+
+.text-body-type-comment {
+    font-size: 115%;
+    line-height: 1.67;
+}
+
+.text-body-type-comment p {
+    margin-top: 0;
+    margin-bottom: 1.1em;
+}
+
+.text-body-type-comment blockquote {
+    margin-block: 2em 0.5em;
+    color: var(--markdown-muted);
+    border-left: 2px solid var(--markdown-rule);
+}
+
+.text-body-type-comment :is(h1, h2) {
+    margin-top: 2em;
+    margin-bottom: 0.8em;
+}
+
+.text-body-type-comment :is(h3, h4) {
+    margin-top: 1.5em;
+    margin-bottom: 0.5em;
+}
+
+.text-body-type-comment h1 {
+    font-size: 180%;
+}
+
+.text-body-type-comment h2 {
+    font-size: 160%;
+}
+
+.text-body-type-comment h3 {
+    font-size: 130%;
+}
+
+.text-body-type-comment h4 {
+    font-size: 110%;
+}
+
+.text-body hr + :is(h1, h2, h3, h4, h5, h6),
+.text-body :is(h1, h2, h3, h4, h5) + :is(h2, h3, h4, h5, h6) {
+    margin-top: 0.5em;
+}
+
+.text-body-type-comment > :last-child {
+    margin-bottom: 0;
+}
+
+.text-body > *:first-child {
+    margin-top: 0;
+    padding-top: 0;
+}
