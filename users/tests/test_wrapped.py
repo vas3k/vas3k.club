@@ -42,6 +42,7 @@ class WrappedTests(TransactionTestCase):
         self.headers = {"Authorization": f"Bearer {self.token.access_token}"}
         self.when = datetime(2026, 12, 23, 10)
         User.objects.update(
+            created_at=datetime(2026, 1, 1),
             last_activity_at=self.when,
             membership_expires_at=max(datetime.utcnow(), self.when) + timedelta(days=365),
         )
@@ -228,8 +229,9 @@ class WrappedTests(TransactionTestCase):
         zero = create_approved_user("zero")
         absent = create_approved_user("absent")
         expired = create_approved_user("expired")
+        User.objects.filter(id__in=[zero.id, absent.id, expired.id]).update(created_at=datetime(2026, 1, 1))
         User.objects.filter(id=zero.id).update(
-            membership_expires_at=datetime(2027, 2, 1), last_activity_at=self.when,
+            membership_expires_at=datetime(2027, 2, 1), last_activity_at=datetime(2026, 12, 28),
         )
         User.objects.filter(id=absent.id).update(last_activity_at=datetime(2025, 5, 1))
         User.objects.filter(id=expired.id).update(
@@ -267,6 +269,7 @@ class WrappedTests(TransactionTestCase):
         cards = {item["id"]: item for item in report["top_posts"]}
         self.assertEqual(len(cards), 3)
         self.assertTrue(cards[str(new.id)]["is_own"])
+        self.assertEqual(cards[str(new.id)]["path"], new.get_absolute_url())
         self.assertTrue(cards[str(new.id)]["is_read"])
         self.assertTrue(cards[str(other.id)]["is_read"])
         self.assertEqual(report["club_stats"], {"posts_starting_with_how": 1})
@@ -277,9 +280,76 @@ class WrappedTests(TransactionTestCase):
             self.warm()
 
         self.assertEqual(self.snapshot.read_bytes(), frozen)
+        User.objects.filter(id=self.reader.id).update(last_activity_at=datetime(2026, 12, 30))
         self.assertEqual(self.get_report(), report)
         Post.objects.filter(id=new.id).update(visibility=Post.VISIBILITY_DRAFT)
         self.assertNotIn(str(new.id), [item["id"] for item in self.get_report()["top_posts"]])
+
+    def test_members_registered_after_snapshot_get_personal_data_without_ranks(self):
+        self.warm()
+        newcomer = create_approved_user("newcomer")
+        later = self.when + timedelta(seconds=1)
+        User.objects.filter(id=newcomer.id).update(
+            created_at=later, last_activity_at=later, membership_expires_at=max(datetime.utcnow(), later) + timedelta(days=1),
+        )
+        post = self.post("Late post", author=newcomer, published_at=later)
+        login(self.client, newcomer)
+        report = self.client.get(self.url).json()
+        self.assertEqual(report["best"]["posts"][0]["id"], str(post.id))
+        self.assertIsNone(report["reading"]["top_percent"])
+        self.assertIsNone(report["upvotes"]["given"]["top_percent"])
+
+        for field in ("posts_top_percent", "comments_top_percent", "top_percent"):
+            self.assertIsNone(report["upvotes"]["received"][field])
+
+    def test_shared_post_credits_each_author_once_and_excludes_intro_from_personal_best(self):
+        voter = create_approved_user("voter")
+        User.objects.filter(id=voter.id).update(
+            created_at=self.when, last_activity_at=self.when, membership_expires_at=self.when + timedelta(days=365),
+        )
+        shared = self.post("Shared", coauthors=[self.reader.slug, self.reader.slug, self.author.slug])
+        self.post("Solo", author=self.reader)
+        intro = self.post("Intro", author=self.reader, type=Post.TYPE_INTRO)
+        PostVote.objects.create(user=voter, post=shared)
+        PostVote.objects.update(created_at=self.when)
+        self.warm()
+        reader = self.get_report()
+        self.assertIn(str(intro.id), [item["id"] for item in reader["top_posts"]])
+        self.assertEqual([item["title"] for item in reader["best"]["posts"]], ["Shared", "Solo"])
+
+        for report in (reader, wrapped_report(self.author)):
+            self.assertEqual(report["best"]["posts"][0]["upvotes"], 1)
+            self.assertEqual(report["upvotes"]["received"]["posts"], 1)
+            self.assertEqual(report["upvotes"]["received"]["total"], 1)
+            self.assertEqual(report["upvotes"]["received"]["posts_top_percent"], 67)
+            self.assertEqual(report["upvotes"]["received"]["top_percent"], 67)
+
+        given = wrapped_report(voter)
+        self.assertEqual(given["upvotes"]["given"]["total"], 1)
+        self.assertEqual(given["upvotes"]["given"]["top_percent"], 34)
+        self.assertEqual([item["slug"] for item in given["favorite_authors"]["posts"]], [self.author.slug])
+
+    def test_deleted_favorites_do_not_take_slots_or_reduce_given_counts(self):
+        for index in range(6):
+            writer = create_approved_user(f"writer{index}")
+
+            for number in range(2 if index == 0 else 1):
+                post = self.post(f"Title {index}/{number}", author=writer)
+                reply = Comment.objects.create(author=writer, post=post, text="reply")
+                PostVote.objects.create(user=self.reader, post=post)
+                CommentVote.objects.create(user=self.reader, post=post, comment=reply)
+
+        Comment.objects.update(created_at=self.when)
+        PostVote.objects.update(created_at=self.when)
+        CommentVote.objects.update(created_at=self.when)
+        self.warm()
+        User.objects.filter(slug="writer0").update(deleted_at=self.when)
+        report = self.get_report()
+        self.assertEqual(report["upvotes"]["given"]["total"], 14)
+
+        for kind in ("posts", "comments"):
+            favorites = report["favorite_authors"][kind]
+            self.assertEqual({item["slug"] for item in favorites}, {f"writer{i}" for i in range(1, 6)})
 
     def test_comment_total_precedes_the_top_three_limit(self):
         post = self.post("Discussion")
@@ -298,7 +368,7 @@ class WrappedTests(TransactionTestCase):
     def test_votes_favorites_best_and_awards(self):
         old = self.post("Before", published_at=datetime(2025, 3, 5))
         mine = self.post("Mine", author=self.reader)
-        theirs = self.post("Other")
+        theirs = self.post("Other", type=Post.TYPE_THREAD)
         reply = Comment.objects.create(author=self.author, post=theirs, text="answer")
         own = Comment.objects.create(
             author=self.reader, post=theirs, text="mine", useragent="TelegramBot (like TwitterBot)",
@@ -336,7 +406,9 @@ class WrappedTests(TransactionTestCase):
         self.assertEqual(report["best"]["bot_comment_percent"], 50)
         self.assertEqual(report["best"]["comments_total"], 2)
         self.assertEqual(report["best"]["posts"][0]["upvotes"], 1)
+        self.assertEqual(report["best"]["posts"][0]["path"], mine.get_absolute_url())
         self.assertEqual(report["best"]["comments"][0]["text"], "mine")
+        self.assertEqual(report["best"]["comments"][0]["path"], own.get_absolute_url())
         self.assertEqual(len(report["best"]["comments"]), 2)
 
         for group in ("posts", "comments"):

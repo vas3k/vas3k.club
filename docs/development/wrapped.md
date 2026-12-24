@@ -49,6 +49,7 @@ The example uses fictional data and shows one item per list. The response is a s
     {
       "id": "12780142-3c12-4c7f-a505-d8be431b2435",
       "title": "Как я собрала домашний сервер",
+      "path": "/post/12345/",
       "author": {"slug": "anna", "full_name": "Анна", "avatar": "https://example.org/anna.jpg"},
       "upvotes": 470,
       "is_own": false,
@@ -99,12 +100,13 @@ The example uses fictional data and shows one item per list. The response is a s
   },
   "best": {
     "posts": [
-      {"id": "aa52dc6a-7bfe-42bf-ac53-0cd0f9f93d02", "title": "Мой первый пет-проект", "upvotes": 98}
+      {"id": "aa52dc6a-7bfe-42bf-ac53-0cd0f9f93d02", "title": "Мой первый пет-проект", "path": "/post/12346/", "upvotes": 98}
     ],
     "comments": [
       {
         "id": "b9644c86-1d3a-40c1-b709-e6595c17f928",
         "text": "Спасибо за подборку!",
+        "path": "/thread/12347/#comment-b9644c86-1d3a-40c1-b709-e6595c17f928",
         "upvotes": 8,
         "created_at": "2026-03-17T11:30:00Z"
       }
@@ -165,9 +167,9 @@ The interval is half-open. Convert midnight on January 1 and midnight on the day
 | Visible comments | `Comment.visible_objects().select_related(None)` supplies `is_visible=True` and `deleted_by__isnull=True`. Also require `is_deleted=False` and a visible parent post. |
 | Posts eligible at build time | Visible posts with `published_at__lt=end`. Apply the lower bound only for the publication lists and title statistics. |
 | Comments eligible at build time | Visible comments with `created_at__lt=end` and `post__published_at__lt=end`. Apply the lower bound for authored comments and their bot share. |
-| Ranking group | `User.objects.filter(deleted_at__isnull=True, moderation_status=User.MODERATION_STATUS_APPROVED, membership_expires_at__gte=utc_now, last_activity_at__gte=start, last_activity_at__lt=end)`. Exclude `Q(is_banned_until__gt=utc_now) & ~Q(roles__contains=[User.ROLE_GOD])`. Here `utc_now` is the naive UTC build instant, even after December 25. |
+| Ranking group | `User.objects.filter(created_at__lte=utc_now, deleted_at__isnull=True, moderation_status=User.MODERATION_STATUS_APPROVED, membership_expires_at__gte=utc_now, last_activity_at__gte=start)`. Exclude `Q(is_banned_until__gt=utc_now) & ~Q(roles__contains=[User.ROLE_GOD])`. Here `utc_now` is the naive UTC build instant, even after December 25. |
 
-Include the entire ranking group even when a score is zero. At request time, recheck the same eligibility predicates for the requesting member only. A change to last_activity_at or membership after the build may change individual eligibility. Members outside the group still receive their own activity.
+Include the entire ranking group even when a score is zero. At request time, recheck the same eligibility predicates for the requesting member only. Accounts created after `generated_at` receive personal activity with all five ranks set to `null`. Only the lower bound applies to `last_activity_at` because a later visit overwrites the previous timestamp. Visits after the cutoff preserve eligibility. All scored events remain subject to the reporting window. Members outside the group still receive their own activity.
 
 ### Monthly meme threads
 
@@ -191,9 +193,9 @@ Use the following source fields and ordering before applying list limits. In eac
 | Result | Rows and calculation | Ordering and limit |
 | --- | --- | --- |
 | `top_posts` | Eligible posts published in the window. Annotate `Count("voters")` filtered by `voters__created_at` in the window. Keep posts with zero votes. | `-votes_in_year, id`, first 10 overall |
-| `best.posts` | Reuse the same post rows and counts, grouped by primary `author_id`. Coauthorship alone does not qualify. | `-votes_in_year, id`, first 3 per author |
+| `best.posts` | Include posts where the member is the primary author or their slug appears in `coauthors`. Exclude `Post.TYPE_INTRO` before limiting this list only. | `-votes_in_year, id`, first 3 per author |
 | `reading` | `PostView` with `user_id__isnull=False`, eligible post and `first_view_at` in the window. Count one row per member and post, including earlier publications. Repeat opens do not count. | First three posts by `first_view_at, post_id` |
-| `favorite_authors` | Count votes by voter and target author separately for posts and comments. Skip missing authors and the voter’s own ID. | `-count, author_id`, first 5 per voter per list |
+| `favorite_authors` | Group votes by primary post author or comment author. Skip missing authors, deleted accounts and the voter’s own ID before applying the limit. | `-count, author_id`, first 5 per voter per list |
 | `best.comments` | Eligible comments with `author_id__isnull=False` and `created_at` in the window. Annotate `Count("votes")` filtered by `votes__created_at` in the window. Keep comments with zero votes. | `-votes_in_year, id`, first 3 per author |
 | `badges` | `UserBadge.created_at` in the window. Select rows sent or received by this member, subject to current target visibility. | `created_at, id`, all rows |
 | `achievements` | `UserAchievement.created_at` in the window with `achievement__is_visible=True`. Filter by this member’s `user_id`. | `-created_at, id`, all rows |
@@ -204,7 +206,7 @@ Use the following source fields and ordering before applying list limits. In eac
 
 **Title quiz.** The client fixes the answer to «Как». Return only `club_stats.posts_starting_with_how`. Count each eligible title published in the window once if its first word is exactly «как» after case folding. Ignore leading punctuation and emoji. Include titles outside the top ten. Exclude «Кактус» and titles where «как» occurs only later.
 
-**Votes.** Use `PostVote` and `CommentVote` by vote `created_at` in the window, including votes on older eligible content. For global ranks group by voter and by target author separately. For personal results filter by this author for received counts and group this voter’s votes by author for favorites. Credit the author whenever present and the voter whenever present. A missing voter can still contribute to received votes. Sum posts and comments for each total. Use the same grouped counts for favorite authors. Never use lifetime upvote counters.
+**Votes.** Use `PostVote` and `CommentVote` by vote `created_at` in the window, including votes on older eligible content. For both personal counts and global ranks, credit each post vote once to the primary author and once to each distinct coauthor. Deduplicate recipients by user ID. Credit comment votes only to the comment author. A missing voter can still contribute to received votes. Count each vote once for the voter, even if its author is missing or deleted. Sum posts and comments for each total. Never use lifetime upvote counters.
 
 **Comment count.** `best.comments_total` counts all eligible comments by the member in the window, including monthly meme threads. Use the same denominator as `best.bot_comment_percent`, before limiting the list to three. Return zero for members who wrote no comments.
 
@@ -252,6 +254,7 @@ Do not persist member IDs, personal statistics, text, author profiles, credentia
 Read the global file once. Query each personal data source for `request.me` using the frozen Berlin window. For eligible members return the first percentage whose minimum is at most the member’s score, falling back to 100 if below all thresholds. Return null ranks if the group is empty or the member is ineligible.
 
 - Fetch the union of top, first and personal best post IDs in one visible post query. Set `is_own` for the author or a listed coauthor. Set `is_read` for owners or an actual first open in the window. Skip hidden global top posts without filling gaps. Check visibility of the earliest three opens without substituting a later first post when the original is hidden.
+- Return the current Club-relative `path` for `top_posts`, `best.posts` and `best.comments`. Resolve the `show_post` route with the post type and slug in the same way as `get_absolute_url()`. Select the parent post type and slug in the comment query and append `#comment-<id>` without extra queries.
 - Select only visible awards where the member is the sender or recipient. Require a visible post for post badges or a visible comment with a visible parent for comment badges. Include the other party as `sender` or `recipient`. Omit notes.
 - Fetch all referenced non-deleted authors and contacts together. Return their slug, full name and avatar. Use null for missing post authors or contacts and omit missing favorite authors.
 - Select the member’s visible comments, achievements and favorite room using the predicates above. Preserve the documented UTC timestamp format and list ordering.
@@ -268,7 +271,7 @@ Use Django `TransactionTestCase`, a fixed build clock, real local PostgreSQL, an
 | Denied requests | Reject anonymous requests, URL-only session tokens, service credentials alone or with a cookie, deleted accounts and expired membership. Check `membership_expired`, authenticated POST 405 and successful GET `private, no-store`. |
 | Cold and empty reports | A cold authorized GET starts one background process and returns 202. Subsequent requests wait via 202. Check 503 on launch failure or invalid JSON and 200 with defaults for an empty history. |
 | Berlin dates | Check both exact UTC boundaries, a summer timestamp crossing Berlin midnight, a build before December 25 and a later build capped on December 25. An older publication first opened this year counts. |
-| Rankings and limits | Verify zero scores, ties, expired and absent members, and a single leader among three members (34%). Check the 10/5/3 limits, deterministic tie order and coauthor read override. |
+| Rankings and limits | Verify zero scores, ties, expired and absent members, registrations after the snapshot and a single leader among three members (34%). Check the 10/5/3 limits, deleted favorites, intro exclusion, deterministic tie order, coauthor read override and shared vote credit. |
 | Monthly meme threads | Use all 12 slugs and a regular thread with the same title. Only the regular thread competes. Check both vote directions, both favorite lists, personal bests and ranks. Keep first opens, activity, badge details and title counts. |
 | First-open quiz | Check zero to three opens, a fourth open, ties, and posts hidden after warmup. |
 | Title quiz | Include mixed case, leading emoji, repeated words, «КАКТУС» and hidden posts. Check that the only field is the first-word count. |
