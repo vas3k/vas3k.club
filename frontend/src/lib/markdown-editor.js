@@ -28,9 +28,115 @@ export function createMarkdownEditor(element, options) {
         element.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
-    editor.codemirror.addKeyMap({ Home: "goLineLeft", End: "goLineRight" });
+    editor.codemirror.addKeyMap({
+        Home: "goLineLeft",
+        End: "goLineRight",
+        Enter: continueMarkdownBlock,
+        "Shift-Enter": "newlineAndIndent",
+        Tab: (cm) => indentMarkdownBlock(cm, false),
+        "Shift-Tab": (cm) => indentMarkdownBlock(cm, true),
+    });
 
     return editor;
+}
+
+function markdownBlock(cm, line) {
+    const text = cm.getLine(line);
+    const ch = text.search(/\S/);
+    if (ch < 0 || !/formatting-(quote|list)/.test(cm.getTokenTypeAt({ line, ch: ch + 1 }))) return null;
+
+    // CodeMirror treats even a line starting with an inline spoiler as a quote.
+    let quote = text.match(/^\s*(?:>!? ?)+/)?.[0] || "";
+    if (text.includes("!<")) quote = quote.replace(/>! ?$/, "");
+
+    const [, indent, item = ""] = text.slice(quote.length).match(/^(\s*)([-*+](?: \[[ xX]\])? |\d+[.)] )?/);
+    const prefix = quote + indent + item;
+    const width = cm.constructor.countColumn(indent, null, cm.getOption("tabSize"));
+    return { quote, indent, item, width, prefix, body: text.slice(prefix.length) };
+}
+
+function continueMarkdownBlock(cm) {
+    if (cm.somethingSelected() || cm.listSelections().length > 1) return cm.constructor.Pass;
+    const { line, ch } = cm.getCursor();
+    const block = markdownBlock(cm, line);
+    if (!block || ch < block.prefix.length) return cm.constructor.Pass;
+
+    const { quote, indent, item, body } = block;
+    if (!body && item && indent) {
+        if (!quote && !/^\d/.test(item)) return cm.execCommand("indentLess");
+        return indentMarkdownBlock(cm, true);
+    }
+    if (!quote) {
+        if (!item && body.startsWith(">!")) return cm.execCommand("newlineAndIndent");
+
+        // A quote inside a list continues under the text of the same item.
+        if (item && body.startsWith("> ")) {
+            return cm.replaceSelection("\n" + indent + " ".repeat(item.length) + "> ", "end");
+        }
+        return cm.constructor.Pass;
+    }
+
+    if (!body) {
+        const parent = item ? quote : quote.replace(/>!? ?$/, "");
+        cm.replaceRange(parent.trim() ? parent : "\n", { line, ch: 0 }, { line, ch });
+    } else {
+        const next = item.replace(/^\d+/, (n) => String(Number(n) + 1)).replace(/\[x\]/i, "[ ]");
+        cm.replaceSelection("\n" + quote + indent + next, "end");
+    }
+}
+
+function indentMarkdownBlock(cm, outdent) {
+    if (cm.listSelections().length > 1) return cm.constructor.Pass;
+    const start = cm.getCursor("from").line;
+    const to = cm.getCursor("to");
+    const end = to.ch || to.line === start ? to.line : to.line - 1;
+    const first = markdownBlock(cm, start);
+    if (!first) return cm.constructor.Pass;
+    if (!first.quote && !first.item) return;
+
+    // Without a parent item, indenting a list would turn it into a code block.
+    if (!outdent && first.item) {
+        const parent = start > 0 && markdownBlock(cm, start - 1);
+        if (!parent?.item || parent.quote !== first.quote || parent.width < first.width) return;
+    }
+    if (!first.quote && !/^\d/.test(first.item)) return cm.constructor.Pass;
+
+    const delta = cm.getOption("indentUnit") * (outdent ? -1 : 1);
+    let number = 1;
+    if (/^\d/.test(first.item)) {
+        // Continue a sibling list at the target depth, or start a new one at 1.
+        const target = Math.max(0, first.width + delta);
+        for (let i = start - 1; i >= 0; i--) {
+            const prev = markdownBlock(cm, i);
+            if (!prev || prev.quote !== first.quote || prev.width < target) break;
+            if (prev.width === target) {
+                number = parseInt(prev.item, 10) + 1 || 1;
+                break;
+            }
+        }
+    }
+
+    for (let line = start; line <= end; line++) {
+        const block = markdownBlock(cm, line);
+        if (!block || (!block.quote && !block.item)) continue;
+        const { quote, indent, item, width } = block;
+
+        if (!item) {
+            const replacement = outdent ? quote.replace(/>!? ?$/, "") : quote + "> ";
+            cm.replaceRange(replacement, { line, ch: 0 }, { line, ch: quote.length });
+            continue;
+        }
+
+        if (outdent && !indent) continue;
+        const marker = item.replace(/^\d+/, () => String(number++));
+        const ch = quote.length + indent.length;
+        if (marker !== item) cm.replaceRange(marker, { line, ch }, { line, ch: ch + item.length });
+        if (quote) {
+            cm.replaceRange(" ".repeat(Math.max(0, width + delta)), { line, ch: quote.length }, { line, ch });
+        } else {
+            cm.indentLine(line, delta);
+        }
+    }
 }
 
 export function handleFormSubmissionShortcuts(event) {
@@ -90,6 +196,25 @@ const tableButton = {
     },
 };
 
+const spoilerButton = {
+    name: "spoiler",
+    title: "Спойлер",
+    className: "fas fa-eye-slash",
+    action: ({ codemirror: cm }) => {
+        const selected = cm.getSelection();
+        if (selected) {
+            cm.replaceSelection(selected.replace(/^.+$/gm, ">!$&!<"), "end");
+        } else {
+            const { line, ch } = cm.getCursor();
+            const before = ch ? "\n\n" : cm.getLine(line - 1)?.trim() ? "\n" : "";
+            const after = ch < cm.getLine(line).length ? "\n\n" : cm.getLine(line + 1)?.trim() ? "\n" : "";
+            cm.replaceSelection(before + ">! " + after, "end");
+            cm.setCursor(line + before.length, 3);
+        }
+        cm.focus();
+    },
+};
+
 const columnButtons = [2, 3].map((count) => ({
     name: `columns-${count}`,
     title: `${count} колонки`,
@@ -127,7 +252,7 @@ export function createFullMarkdownEditor(element) {
         toolbar: isPost ? [
             "heading", "bold", "italic", "strikethrough", "quote",
             "|",
-            uploadButton, linkButton, "unordered-list", tableButton, "code",
+            uploadButton, linkButton, "unordered-list", tableButton, "code", spoilerButton,
             "|",
             ...columnButtons,
         ] : [

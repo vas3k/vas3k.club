@@ -74,6 +74,161 @@ it("leaves text-only paste to CodeMirror", () => {
     expect(fetch).not.toHaveBeenCalled();
 });
 
+it("starts a block spoiler, continues it on Enter and exits on an empty line", () => {
+    const cm = openPost();
+    editor.gui.toolbar.querySelector(".spoiler").click();
+    expect(cm.getValue()).toBe(">! ");
+    cm.replaceSelection("one");
+    press(cm, "Enter");
+    expect(cm.getValue()).toBe(">! one\n>! ");
+    cm.replaceSelection("two");
+    press(cm, "Enter");
+    press(cm, "Enter");
+    cm.replaceSelection("end");
+    expect(cm.getValue()).toBe(">! one\n>! two\n\nend");
+});
+
+function press(cm, key, shiftKey = false) {
+    const keyCode = key === "Enter" ? 13 : 9;
+    cm.triggerOnKeyDown(new KeyboardEvent("keydown", { key, keyCode, shiftKey }));
+}
+
+function editorAtEnd(source) {
+    const cm = openPost();
+    cm.setValue(source);
+    cm.execCommand("goDocEnd");
+    return cm;
+}
+
+it.each([
+    ["> quote", "> "],
+    ["> > nested", "> > "],
+    ["  >! secret", "  >! "],
+    [">!inline!<", ""],
+    ["> quote >!inline!<", "> "],
+    ["> >!inline!<", "> "],
+    ["- one", "- "],
+    ["1. one", "2. "],
+    ["- [x] done", "- [ ] "],
+    ["- parent\n\t- child", "\t- "],
+    ["> - one", "> - "],
+    ["> 9. nine", "> 10. "],
+    [">! - one", ">! - "],
+    [">! > - [x] done", ">! > - [ ] "],
+    [">! 1. parent\n>!     1. child", ">!     2. "],
+    ["- > quote", "  > "],
+    ["~~~\n>! code", ""],
+    ["~~~\n1. code", ""],
+])("handles Enter after %s", (source, next) => {
+    const cm = editorAtEnd(source);
+    press(cm, "Enter");
+    expect(cm.getValue()).toBe(source + "\n" + next);
+});
+
+it.each([
+    ["> > ", "> "],
+    ["> - ", "> "],
+    [">! 2. ", ">! "],
+    ["- parent\n\t- ", "- parent\n- "],
+    ["1. parent\n\t2. ", "1. parent\n2. "],
+    [">! - parent\n>!     - ", ">! - parent\n>! - "],
+    ["- one\n- ", "- one\n\n"],
+])("exits one level on an empty marker in %s", (source, expected) => {
+    const cm = editorAtEnd(source);
+    press(cm, "Enter");
+    expect(cm.getValue()).toBe(expected);
+});
+
+it.each([
+    ["- a", "- a"],
+    ["> - a", "> - a"],
+    ["- a\n- b", "- a\n\t- b"],
+    ["1. a\n2. b", "1. a\n\t1. b"],
+    ["1. a\n\t1. b\n2. c", "1. a\n\t1. b\n\t2. c"],
+    ["> a", "> > a"],
+    [">! a", ">! > a"],
+    [">!inline!<", ">!inline!<"],
+    ["> - a\n> - b", "> - a\n>     - b"],
+    [">! 1. a\n>! 2. b", ">! 1. a\n>!     1. b"],
+    ["~~~\n> code", "~~~\n\t> code"],
+])("indents and unindents %s", (source, expected) => {
+    const cm = editorAtEnd(source);
+    press(cm, "Tab");
+    expect(cm.getValue()).toBe(expected);
+    press(cm, "Tab", true);
+    expect(cm.getValue()).toBe(source);
+});
+
+it.each([
+    ["- a\n- b\n- c", "- a\n\t- b\n\t- c"],
+    ["1. a\n2. b\n3. c", "1. a\n\t1. b\n\t2. c"],
+    ["> a\n> b\n> c", "> a\n> > b\n> > c"],
+])("indents selected lines together in %s", (source, expected) => {
+    const cm = editorAtEnd(source);
+    cm.setSelection({ line: 1, ch: 0 }, cm.getCursor());
+    press(cm, "Tab");
+    expect(cm.getValue()).toBe(expected);
+    press(cm, "Tab", true);
+    expect(cm.getValue()).toBe(source);
+});
+
+it.each(["1. one", "> quote", ">! - hidden"])("inserts a plain newline with Shift-Enter after %s", (source) => {
+    const cm = editorAtEnd(source);
+    press(cm, "Enter", true);
+    expect(cm.getValue()).toBe(source + "\n");
+});
+
+it("starts a nested numbered list, continues it and returns to the parent number", () => {
+    const cm = editorAtEnd("1. parent");
+    press(cm, "Enter");
+    press(cm, "Tab");
+    cm.replaceSelection("child");
+    press(cm, "Enter");
+    expect(cm.getValue()).toBe("1. parent\n\t1. child\n\t2. ");
+    press(cm, "Enter");
+    cm.replaceSelection("next");
+    expect(cm.getValue()).toBe("1. parent\n\t1. child\n2. next");
+});
+
+it("leaves a list inside a spoiler one level at a time", () => {
+    const cm = editorAtEnd(">! - item");
+    press(cm, "Enter");
+    press(cm, "Enter");
+    expect(cm.getValue()).toBe(">! - item\n>! ");
+    press(cm, "Enter");
+    cm.replaceSelection("outside");
+    expect(cm.getValue()).toBe(">! - item\n\noutside");
+});
+
+it("separates a block spoiler from the text on both sides of the cursor", () => {
+    const cm = openPost();
+    cm.setValue("beforeafter");
+    cm.setCursor(0, 6);
+    editor.gui.toolbar.querySelector(".spoiler").click();
+    cm.replaceSelection("secret");
+    expect(cm.getValue()).toBe("before\n\n>! secret\n\nafter");
+});
+
+it("keeps adjacent paragraphs outside a spoiler inserted on a blank line", () => {
+    const cm = openPost();
+    cm.setValue("before\n\nafter");
+    cm.setCursor(1, 0);
+    editor.gui.toolbar.querySelector(".spoiler").click();
+    cm.replaceSelection("secret");
+    expect(cm.getValue()).toBe("before\n\n>! secret\n\nafter");
+});
+
+it("wraps selected lines in inline spoilers without a prompt", () => {
+    const cm = openPost();
+    const button = editor.gui.toolbar.querySelector(".spoiler");
+    const prompt = vi.spyOn(window, "prompt");
+    cm.setValue("one\n\ntwo");
+    cm.execCommand("selectAll");
+    button.click();
+    expect(cm.getValue()).toBe(">!one!<\n\n>!two!<");
+    expect(prompt).not.toHaveBeenCalled();
+});
+
 it("wraps selected lines in post columns and inserts the requested table size", () => {
     const cm = openPost();
     cm.setValue("one\ntwo");

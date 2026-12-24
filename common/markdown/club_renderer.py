@@ -28,6 +28,13 @@ class ClubRenderer(mistune.HTMLRenderer):
         text = text.replace("\n", "<br>\n")  # Mistune 2.0 broke newlines, let's hack it =/
         return f"<p>{text}</p>\n"
 
+    def block_spoiler(self, text, title=""):
+        title = html.escape(title) or "Спойлер"
+        return f'<details class="spoiler"><summary>{title}</summary><div>{text}</div></details>\n'
+
+    def inline_spoiler(self, text):
+        return f'<span class="spoiler" tabindex="0">{text}</span>'
+
     def columns(self, text, count):
         return f'<div class="text-columns text-columns-{count}">{text}</div>\n'
 

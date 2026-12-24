@@ -10,6 +10,20 @@ if (/^(Win|Linux)/i.test(platform) && !/Android|Mobi|iPhone|iPad|iPod|CrOS/i.tes
 App.onCreate();
 App.onMount();
 
+function revealSpoiler(event) {
+    if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+
+    const spoiler = event.target.closest(".text-body span.spoiler:not(.is-revealed)");
+    if (!spoiler) return;
+
+    event.preventDefault();
+    spoiler.classList.add("is-revealed");
+    spoiler.removeAttribute("tabindex");
+}
+
+document.addEventListener("click", revealSpoiler);
+document.addEventListener("keydown", revealSpoiler);
+
 document.addEventListener("click", (event) => {
     const toggle = event.target.closest("[data-comment-collapse]");
     if (!toggle) return;

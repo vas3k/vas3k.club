@@ -26,6 +26,18 @@ def markdown_tables(md):
     md.block.register("nptable", NP_TABLE_PATTERN, parse_source, before="paragraph")
 
 
+def spoiler_titles(md, state):
+    for token in state.tokens:
+        if token["type"] != "block_spoiler" or not token["children"]:
+            continue
+
+        first = token["children"][0]
+
+        if first.get("style") == "atx" and first["attrs"]["level"] == 1:
+            token["attrs"] = {"title": first["text"]}
+            token["children"].pop(0)
+
+
 def markdown_text(text, renderer=ClubRenderer, uniq_id=None, disable_mentions=False):
     tables = markdown_tables if issubclass(renderer, (PlainRenderer, TelegramRenderer)) else "table"
     markdown = mistune.create_markdown(
@@ -34,8 +46,17 @@ def markdown_text(text, renderer=ClubRenderer, uniq_id=None, disable_mentions=Fa
             uniq_id=uniq_id,
             disable_mentions=disable_mentions
         ),
-        plugins=["strikethrough", "url", tables, clicker, columns]
+        plugins=["strikethrough", "url", "spoiler", tables, clicker, columns]
     )
+
+    # Mistune otherwise treats a line starting with >!text!< as a block spoiler.
+    markdown.block.specification["block_quote"] = r"^(?! {0,3}>!.+?!<)" + markdown.block.specification["block_quote"]
+
+    if renderer is ClubRenderer:
+        markdown.before_render_hooks.append(spoiler_titles)
+    else:
+        markdown.renderer.block_spoiler = markdown.renderer.inline_spoiler = lambda content: content
+
     return (markdown(text) or "").strip()
 
 

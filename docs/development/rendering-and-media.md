@@ -10,6 +10,10 @@ Keep shared post and comment styles in `frontend/static/css/components/markdown.
 
 Both [RSS feeds](../../posts/rss.py) use `markdown_email` for public posts so readers receive inline images and links without browser-only embeds. Limit previews to 5,000 text characters without breaking HTML tags.
 
+## Markdown spoilers
+
+Use Mistune’s spoiler plugin. Prefix every line of a block with `>!`, including blank lines. On the site, only a first-line `>! # Title` sets the plain-text summary. Otherwise use “Спойлер”. Use `>!text!<` inside a paragraph. Reveal inline spoilers once on click, Enter or Space. Hover and focus alone keep them hidden. Only Club HTML hides the content. Other formats render the body normally. Spoilers do not affect image selection.
+
 ## Markdown columns
 
 Use matching `{{` and `}}` or `{{{` and `}}}` on separate lines. Each nonempty line inside is one inline Markdown cell. The [Mistune plugin](../../common/markdown/plugins/columns.py) keeps ordinary paragraphs for email, RSS, Telegram and plain text. [Markdown CSS](../../frontend/static/css/components/markdown.css) centers incomplete rows. Stack all cells on phones, including landscape. Use two columns on touch tablets and keep the requested two or three on desktop.

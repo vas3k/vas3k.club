@@ -132,6 +132,58 @@
     padding: 0;
 }
 
+.text-body span.spoiler {
+    border-radius: 0.2em;
+    box-decoration-break: clone;
+}
+
+.text-body span.spoiler:not(.is-revealed) {
+    cursor: pointer;
+    color: transparent;
+    background: var(--text-color);
+    user-select: none;
+}
+
+.text-body span.spoiler:not(.is-revealed) * {
+    visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .text-body span.spoiler.is-revealed {
+        animation: reveal-spoiler 240ms ease-out;
+    }
+}
+
+@keyframes reveal-spoiler {
+    from {
+        background: var(--text-color);
+        box-shadow: 0 0 0 0 var(--text-color);
+    }
+    to {
+        background: transparent;
+        box-shadow: 0 0 0.5em 0.45em transparent;
+    }
+}
+
+.text-body details.spoiler {
+    margin-block: 1.2em;
+    border: 1px solid var(--markdown-rule);
+    border-radius: 0.6em;
+}
+
+.text-body .spoiler > summary {
+    cursor: pointer;
+    padding: 0.7em 1em;
+    font-family: var(--sans-font);
+    font-weight: 700;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    border-radius: inherit;
+}
+
+.text-body .spoiler > div {
+    padding: 1em;
+}
+
 .text-body blockquote {
     font-size: 110%;
     font-family: var(--sans-font);
@@ -145,11 +197,11 @@
     margin-block: 0.8em;
 }
 
-.text-body :is(blockquote, li) > :first-child {
+.text-body :is(blockquote, li, .spoiler > div) > :first-child {
     margin-top: 0;
 }
 
-.text-body :is(blockquote, li) > :last-child {
+.text-body :is(blockquote, li, .spoiler > div) > :last-child {
     margin-bottom: 0;
 }
 

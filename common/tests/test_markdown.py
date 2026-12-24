@@ -52,3 +52,43 @@ class TestMarkdownTables(SimpleTestCase):
         table = "| A |\n| --- |\n| <b> & |"
         self.assertEqual(markdown_plain(table), table)
         self.assertIn("| &lt;b&gt; &amp; |", markdown_tg(table))
+
+
+class TestMarkdownSpoilers(SimpleTestCase):
+    def test_inline_spoiler_at_start_of_line(self):
+        source = ">!one!<\n>!two!< end"
+        html = markdown_text(source)
+        self.assertEqual(html.count('<span class="spoiler"'), 2)
+        self.assertNotIn("<details", html)
+        self.assertEqual(markdown_plain(source), "one\ntwo end")
+
+    def test_title_is_plain_text_only_on_the_site(self):
+        source = ">! # <b> & ответ\n>!\n>! **42**"
+        html = markdown_text(source)
+        self.assertIn("<summary>&lt;b&gt; &amp; ответ</summary>", html)
+        self.assertNotIn("<h1", html)
+        self.assertIn("<strong>42</strong>", html)
+
+        for render in (markdown_plain, markdown_tg, markdown_email):
+            self.assertEqual(render(source), render("# <b> & ответ\n\n**42**"))
+
+    def test_only_first_line_with_one_hash_sets_the_title(self):
+        for source in (">! текст", ">! ## Заголовок", ">! текст\n>! # Заголовок", ">! #\n>! текст"):
+            with self.subTest(source=source):
+                self.assertIn("<summary>Спойлер</summary>", markdown_text(source))
+
+
+class TestMarkdownNestedLists(SimpleTestCase):
+    def test_editor_indentation_preserves_list_structure(self):
+        for source, container, tag in (
+            ("1. parent\n\t1. child\n2. next", "ol", "ol"),
+            ("> - parent\n>     - child\n> - next", "blockquote", "ul"),
+            (">! 1. parent\n>!     1. child\n>! 2. next", "details", "ol"),
+        ):
+            with self.subTest(source=source):
+                html = markdown_text(source)
+                self.assertIn(f"<{container}", html)
+                self.assertEqual(html.count(f"<{tag}>"), 2)
+                self.assertIn("<li>child</li>", html)
+                self.assertIn("<li>next</li>", html)
+                self.assertNotIn("<pre>", html)
