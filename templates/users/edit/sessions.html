@@ -19,10 +19,10 @@
         <div class="sessions-list">
             {% for session in sessions %}
                 <div class="block sessions-list-item{% if session.is_current %} sessions-list-item-current{% endif %}">
-                    <strong class="sessions-list-item-ip">
+                    <strong class="sessions-list-item-name">
                         {{ session.ipaddress|default:"IP неизвестен" }}{% if session.is_current %} (это устройство){% endif %}
                     </strong>
-                    <span class="sessions-list-item-browser">
+                    <span class="sessions-list-item-description">
                         <i class="fas fa-globe"></i>
                         {{ session.browser|default:"браузер неизвестен" }}
                     </span>
@@ -51,5 +51,41 @@
                 </button>
             </form>
         {% endif %}
+
+        <h2 class="sessions-apps-title" id="apps">Авторизованные приложения</h2>
+
+        <div class="sessions-list">
+            {% for app in authorized_apps %}
+                <div class="block sessions-list-item">
+                    <strong class="sessions-list-item-name">
+                        <i class="fas fa-puzzle-piece"></i>
+                        {% if app.website %}
+                            <a href="{{ app.website }}">{{ app.name }}</a>
+                        {% else %}
+                            {{ app.name }}
+                        {% endif %}
+                    </strong>
+                    {% if app.owner %}
+                        <span class="sessions-list-item-description">
+                            автор: <a href="{% url "profile" app.owner.slug %}">{{ app.owner.full_name }}</a>
+                        </span>
+                    {% endif %}
+                    <span class="sessions-list-item-time" title="Последняя авторизация">
+                        {{ app.authorized_at|date:"j E Y, H:i" }}
+                    </span>
+                    <form class="sessions-list-item-action" action="{% url "revoke_app_access" user.slug app.id %}" method="post">
+                        {% csrf_token %}
+                        <button type="submit" class="button button-small button-red" title="Отозвать доступ" aria-label="Отозвать доступ у {{ app.name }}"
+                                onclick="return confirm('Отозвать доступ? При следующем входе приложение снова запросит разрешение.')">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </form>
+                </div>
+            {% empty %}
+                <div class="block sessions-list-placeholder">
+                    Нет авторизованных приложений.
+                </div>
+            {% endfor %}
+        </div>
     </div>
 {% endblock %}

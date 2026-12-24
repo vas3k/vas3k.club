@@ -513,6 +513,12 @@
         height: 20px;
     }
 
+.sessions-apps-title {
+    margin: 80px 0 0;
+    font-size: 200%;
+    text-align: center;
+}
+
 .sessions-list {
     display: flex;
     flex-direction: column;
@@ -532,18 +538,23 @@
         margin: 0;
     }
 
-        .sessions-list-item-ip {
+        .sessions-list-item-name {
+            overflow-wrap: anywhere;
             font-size: 120%;
             font-weight: 700;
         }
 
-        .sessions-list-item-browser,
+        .sessions-list-item-description,
         .sessions-list-item-time {
             display: flex;
             align-items: center;
             gap: 8px;
             min-width: 0;
             opacity: 0.8;
+        }
+
+        .sessions-list-item-description a {
+            overflow-wrap: anywhere;
         }
 
         .sessions-list-item-action {

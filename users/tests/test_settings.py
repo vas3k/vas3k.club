@@ -1,8 +1,11 @@
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import Client, TestCase, override_settings, RequestFactory
 from django.urls import reverse
 
+from authn.models.openid import OAuth2App, OAuth2AuthorizationCode, OAuth2Token
 from authn.models.session import Session
 from debug.utils_for_tests import create_approved_user, login
 from users.views.settings import request_data
@@ -161,3 +164,65 @@ class TestUserSessionsSettings(TestCase):
         response = self.client.get(reverse("deactivate_other_sessions", args=[self.user.slug]))
 
         self.assertEqual(response.status_code, 405)
+
+
+class TestAuthorizedApps(TestCase):
+    def setUp(self):
+        self.user = create_approved_user("app_user")
+        self.other = create_approved_user("app_creator")
+        self.app = OAuth2App.objects.create(name="Example app", owner=self.other)
+        self.sessions = reverse("edit_sessions", args=[self.user.slug])
+        self.revoke = reverse("revoke_app_access", args=[self.user.slug, self.app.id])
+        self.token = OAuth2Token.objects.create(
+            user=self.user, client_id=self.app.client_id, token_type="Bearer", access_token="first-token",
+        )
+        login(self.client, self.user)
+
+    def test_expired_access_is_hidden_unless_refreshable(self):
+        token = OAuth2Token.objects.filter(id=self.token.id)
+        token.update(issued_at=datetime.utcnow() - timedelta(seconds=settings.OPENID_JWT_EXPIRE_SECONDS + 1))
+        self.assertNotContains(self.client.get(self.sessions), self.app.name)
+        token.update(refresh_token="refresh")
+        self.assertContains(self.client.get(self.sessions), self.app.name)
+        token.update(revoked=True)
+        self.assertNotContains(self.client.get(self.sessions), self.app.name)
+
+    def test_revoke_clears_all_credentials_for_only_this_user_and_app(self):
+        self.app.website = "https://example.com/app"
+        self.app.save(update_fields=["website"])
+        OAuth2Token.objects.create(user=self.user, client_id=self.app.client_id, access_token="second-token")
+        other_user = OAuth2Token.objects.create(
+            user=self.other, client_id=self.app.client_id, access_token="other-user",
+        )
+        other_app = OAuth2Token.objects.create(user=self.user, client_id="other-app", access_token="other-app")
+        OAuth2AuthorizationCode.objects.create(user=self.user, client_id=self.app.client_id, code="pending")
+        page = self.client.get(self.sessions)
+        self.assertContains(page, self.revoke, count=1)
+        self.assertContains(page, f'<a href="{self.app.website}">{self.app.name}</a>')
+        self.assertContains(page, reverse("profile", args=[self.other.slug]))
+        self.assertNotContains(page, self.token.access_token)
+        api = reverse("api_profile", args=["me"])
+        headers = {"Authorization": f"Bearer {self.token.access_token}"}
+        self.assertEqual(self.client.get(api, headers=headers).status_code, 200)
+
+        response = self.client.post(self.revoke)
+
+        self.assertRedirects(response, self.sessions + "#apps", fetch_redirect_response=False)
+        self.assertFalse(OAuth2AuthorizationCode.objects.filter(code="pending").exists())
+        self.assertCountEqual(OAuth2Token.objects.all(), [other_user, other_app])
+        self.assertEqual(self.client.get(api, headers=headers).status_code, 400)
+        self.assertNotContains(self.client.get(self.sessions), self.app.name)
+
+    def test_revoke_requires_csrf_token_from_sessions_page(self):
+        client = Client(enforce_csrf_checks=True)
+        login(client, self.user)
+        client.get(self.sessions)
+        self.assertEqual(client.post(self.revoke).status_code, 403)
+        response = client.post(self.revoke, {"csrfmiddlewaretoken": client.cookies["csrftoken"].value})
+        self.assertEqual(response.status_code, 302)
+
+    def test_other_user_and_get_cannot_revoke(self):
+        self.assertEqual(self.client.get(self.revoke).status_code, 405)
+        login(self.client, self.other)
+        self.assertEqual(self.client.post(self.revoke).status_code, 404)
+        self.assertTrue(OAuth2Token.objects.filter(id=self.token.id).exists())

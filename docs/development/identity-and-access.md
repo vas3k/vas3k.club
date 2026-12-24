@@ -12,6 +12,8 @@ The Club uses `users.User` and its own sessions. `club.middleware.me` calls `aut
 
 Use `get_access_denied_reason` for the shared account checks and the domain’s own predicates for object access. Admission and paid time have separate meanings. Check draft access, public audience, private profiles and room filtering where the resource is read. Repeat authorization on the write endpoint. [Member states](../community/membership-and-profiles.md)
 
+Session settings list one authorization per OAuth client, including unrevoked refresh credentials. Revoke all tokens and pending authorization codes for that user and client together. Keep browser sessions, app service tokens and other users’ grants separate.
+
 ## Privacy and verification
 
 Scope private notes to the writer. Check serializer fields, rendered props, search, notifications and logs before exposing data. For new stored personal data review `generate_data_archive` in `gdpr/archive.py` and `delete_user_data` in `gdpr/forget.py`. Verify both allowed and denied callers, especially token requests without a session.

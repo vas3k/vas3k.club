@@ -57,7 +57,7 @@ from users.views.muted import toggle_mute, muted
 from users.views.notes import edit_note
 from users.views.profile import profile, profile_comments, profile_posts, profile_badges
 from users.views.settings import profile_settings, edit_profile, edit_account, edit_notifications, edit_payments, \
-    edit_bot, edit_data, request_data, edit_sessions, deactivate_session, deactivate_other_sessions
+    edit_bot, edit_data, request_data, edit_sessions, deactivate_session, deactivate_other_sessions, revoke_app_access
 from users.views.intro import intro
 from map.api import api_create_map_message, api_upvote_map_message
 from map.views import people
@@ -134,6 +134,12 @@ urlpatterns = [
         "user/<slug:user_slug>/edit/sessions/<uuid:session_id>/deactivate/",
         deactivate_session,
         name="deactivate_session",
+    ),
+
+    path(
+        "user/<slug:user_slug>/edit/sessions/apps/<uuid:app_id>/revoke/",
+        revoke_app_access,
+        name="revoke_app_access",
     ),
 
     path("apps/", list_apps, name="apps"),
