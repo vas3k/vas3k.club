@@ -99,6 +99,7 @@ The example uses fictional data and shows one item per list. The response is a s
     }
   },
   "best": {
+    "posts_total": 1,
     "posts": [
       {"id": "aa52dc6a-7bfe-42bf-ac53-0cd0f9f93d02", "title": "Мой первый пет-проект", "path": "/post/12346/", "upvotes": 98}
     ],
@@ -193,7 +194,8 @@ Use the following source fields and ordering before applying list limits. In eac
 | Result | Rows and calculation | Ordering and limit |
 | --- | --- | --- |
 | `top_posts` | Eligible posts published in the window. Annotate `Count("voters")` filtered by `voters__created_at` in the window. Keep posts with zero votes. | `-votes_in_year, id`, first 10 overall |
-| `best.posts` | Include posts where the member is the primary author or their slug appears in `coauthors`. Exclude `Post.TYPE_INTRO` before limiting this list only. | `-votes_in_year, id`, first 3 per author |
+| `best.posts` | Include posts where the member is the primary author or their slug appears in `coauthors`. Exclude `Post.TYPE_INTRO`. | `-votes_in_year, id`, first 3 per author |
+| `best.posts_total` | Count all distinct eligible posts in `best.posts` before the three-post limit, including posts with zero votes. Exclude intros and monthly meme threads. Return zero for an empty list. | No limit |
 | `reading` | `PostView` with `user_id__isnull=False`, eligible post and `first_view_at` in the window. Count one row per member and post, including earlier publications. Repeat opens do not count. | First three posts by `first_view_at, post_id` |
 | `favorite_authors` | Group votes by primary post author or comment author. Skip missing authors, deleted accounts and the voter’s own ID before applying the limit. | `-count, author_id`, first 5 per voter per list |
 | `best.comments` | Eligible comments with `author_id__isnull=False` and `created_at` in the window. Annotate `Count("votes")` filtered by `votes__created_at` in the window. Keep comments with zero votes. | `-votes_in_year, id`, first 3 per author |

@@ -8,7 +8,7 @@ from math import ceil
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from django.db.models import Count, Max, Q
+from django.db.models import Count, Max, Q, Window
 from django.urls import reverse
 
 from badges.models import UserBadge
@@ -223,8 +223,10 @@ def wrapped_report(user):
     days, months, ranked_reads, read, first_posts = collect_reading(window, user, top_ids)
     best_posts = list(window.rated_posts.filter(
         Q(author=user) | Q(coauthors__contains=[user.slug]),
-    ).exclude(type=Post.TYPE_INTRO).values_list("id", "votes_in_year")[:3])
-    post_ids = top_ids.union(str(post_id) for post_id, votes in best_posts)
+    ).exclude(type=Post.TYPE_INTRO).annotate(
+        posts_total=Window(Count("*")),
+    ).values_list("id", "votes_in_year", "posts_total", named=True)[:3])
+    post_ids = top_ids.union(str(item.id) for item in best_posts)
     post_ids.update(str(post_id) for viewed, post_id in first_posts)
     posts = {
         str(post.id): post
@@ -347,9 +349,13 @@ def wrapped_report(user):
         },
         "favorite_authors": favorites,
         "best": {
+            "posts_total": best_posts[0].posts_total if best_posts else 0,
             "posts": [
-                {"id": str(post_id), "title": post.title, "path": post_path(post.type, post.slug), "upvotes": votes}
-                for post_id, votes in best_posts if (post := posts.get(str(post_id)))
+                {
+                    "id": str(item.id), "title": post.title, "path": post_path(post.type, post.slug),
+                    "upvotes": item.votes_in_year,
+                }
+                for item in best_posts if (post := posts.get(str(item.id)))
             ],
             "comments": [
                 {

@@ -112,6 +112,7 @@ class WrappedTests(TransactionTestCase):
         report = self.get_report()
         self.assertEqual(report["reading"]["total"], 0)
         self.assertEqual(report["reading"]["first_posts"], [])
+        self.assertEqual(report["best"]["posts_total"], 0)
         self.assertIsNone(report["reading"]["most_active_month"])
         self.assertEqual(report["achievements"], [])
         self.assertEqual(report["infodesk"], {"questions_asked": 0, "questions_answered": 0, "favorite_room": None})
@@ -318,6 +319,7 @@ class WrappedTests(TransactionTestCase):
         reader = self.get_report()
         self.assertIn(str(intro.id), [item["id"] for item in reader["top_posts"]])
         self.assertEqual([item["title"] for item in reader["best"]["posts"]], ["Shared", "Solo"])
+        self.assertEqual(reader["best"]["posts_total"], 2)
 
         for report in (reader, wrapped_report(self.author)):
             self.assertEqual(report["best"]["posts"][0]["upvotes"], 1)
@@ -463,6 +465,7 @@ class WrappedTests(TransactionTestCase):
         login(self.client, self.author)
         author = self.client.get(self.url).json()
         self.assertEqual(author["best"]["posts"], [])
+        self.assertEqual(author["best"]["posts_total"], 0)
         self.assertEqual(author["best"]["comments_total"], 2)
         self.assertEqual([item["text"] for item in author["best"]["comments"]], ["regular"])
         self.assertEqual(author["upvotes"]["received"]["total"], 0)
@@ -492,6 +495,7 @@ class WrappedTests(TransactionTestCase):
         report = self.get_report()
         self.assertEqual(report["upvotes"]["given"]["total"], 0)
         self.assertEqual(report["upvotes"]["received"]["total"], 6)
+        self.assertEqual(report["best"]["posts_total"], 6)
         self.assertEqual(len(report["best"]["posts"]), 3)
         self.assertTrue(all(item["title"].startswith("Title 5/") for item in report["best"]["posts"]))
         OAuth2Token.objects.filter(id=token.id).update(revoked=True)
