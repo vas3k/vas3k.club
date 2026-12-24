@@ -70,9 +70,14 @@
                             автор: <a href="{% url "profile" app.owner.slug %}">{{ app.owner.full_name }}</a>
                         </span>
                     {% endif %}
-                    <span class="sessions-list-item-time" title="Последняя авторизация">
-                        {{ app.authorized_at|date:"j E Y, H:i" }}
-                    </span>
+                    <div>
+                        <span class="sessions-list-item-time" title="Последняя авторизация">
+                            {{ app.authorized_at|date:"j E Y, H:i" }}
+                        </span>
+                        {% if app.authorized_at < active_token_since %}
+                            <small class="sessions-list-expired">Доступ истёк</small>
+                        {% endif %}
+                    </div>
                     <form class="sessions-list-item-action" action="{% url "revoke_app_access" user.slug app.id %}" method="post">
                         {% csrf_token %}
                         <button type="submit" class="button button-small button-red" title="Отозвать доступ" aria-label="Отозвать доступ у {{ app.name }}"
@@ -83,7 +88,7 @@
                 </div>
             {% empty %}
                 <div class="block sessions-list-placeholder">
-                    Нет авторизованных приложений.
+                    За последние 120 дней нет авторизованных приложений.
                 </div>
             {% endfor %}
         </div>

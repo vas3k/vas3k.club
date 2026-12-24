@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import stripe
 from django.conf import settings
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import OuterRef, Subquery
 from django.http import Http404
 from django.shortcuts import redirect, get_object_or_404, render
 from django.urls import reverse
@@ -191,10 +191,11 @@ def edit_sessions(request, user_slug):
         session.is_current = session.token == current_token
         session.browser = browser_from_useragent(session.useragent)
 
-    issued_since = datetime.utcnow() - timedelta(seconds=settings.OPENID_JWT_EXPIRE_SECONDS)
+    now = datetime.utcnow()
     tokens = OAuth2Token.objects.filter(
         user=user, client_id=OuterRef("client_id"), revoked=False,
-    ).filter(Q(issued_at__gte=issued_since) | ~Q(refresh_token="")).order_by("-issued_at")
+        issued_at__gte=now - timedelta(days=120),
+    ).order_by("-issued_at")
     authorized_apps = OAuth2App.objects.annotate(
         authorized_at=Subquery(tokens.values("issued_at")[:1]),
     ).filter(authorized_at__isnull=False).select_related("owner").order_by("-authorized_at")
@@ -203,6 +204,7 @@ def edit_sessions(request, user_slug):
         "user": user,
         "sessions": sessions,
         "authorized_apps": authorized_apps,
+        "active_token_since": now - timedelta(seconds=settings.OPENID_JWT_EXPIRE_SECONDS),
     })
 
 

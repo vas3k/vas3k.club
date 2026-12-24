@@ -553,6 +553,10 @@
             opacity: 0.8;
         }
 
+        .sessions-list-expired {
+            color: color-mix(in srgb, var(--text-color) 75%, var(--block-bg-color));
+        }
+
         .sessions-list-item-description a {
             overflow-wrap: anywhere;
         }

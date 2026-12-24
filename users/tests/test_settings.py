@@ -178,13 +178,29 @@ class TestAuthorizedApps(TestCase):
         )
         login(self.client, self.user)
 
-    def test_expired_access_is_hidden_unless_refreshable(self):
-        token = OAuth2Token.objects.filter(id=self.token.id)
-        token.update(issued_at=datetime.utcnow() - timedelta(seconds=settings.OPENID_JWT_EXPIRE_SECONDS + 1))
+    def test_latest_unrevoked_authorization_determines_access_status(self):
+        expired = datetime.utcnow() - timedelta(seconds=settings.OPENID_JWT_EXPIRE_SECONDS + 1)
+        OAuth2Token.objects.filter(id=self.token.id).update(issued_at=expired)
+        page = self.client.get(self.sessions)
+        self.assertContains(page, self.revoke)
+        self.assertContains(page, "Доступ истёк")
+
+        latest = OAuth2Token.objects.create(user=self.user, client_id=self.app.client_id, access_token="renewed")
+        page = self.client.get(self.sessions)
+        self.assertContains(page, self.revoke, count=1)
+        self.assertNotContains(page, "Доступ истёк")
+
+        OAuth2Token.objects.filter(id=latest.id).update(revoked=True)
+        self.assertContains(self.client.get(self.sessions), "Доступ истёк")
+        self.client.post(self.revoke)
         self.assertNotContains(self.client.get(self.sessions), self.app.name)
-        token.update(refresh_token="refresh")
+
+    def test_authorization_history_is_limited_to_120_days(self):
+        token = OAuth2Token.objects.filter(id=self.token.id)
+        now = datetime.utcnow()
+        token.update(issued_at=now - timedelta(days=120) + timedelta(minutes=1))
         self.assertContains(self.client.get(self.sessions), self.app.name)
-        token.update(revoked=True)
+        token.update(issued_at=now - timedelta(days=120, seconds=1), refresh_token="refresh")
         self.assertNotContains(self.client.get(self.sessions), self.app.name)
 
     def test_revoke_clears_all_credentials_for_only_this_user_and_app(self):
