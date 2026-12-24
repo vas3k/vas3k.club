@@ -213,7 +213,13 @@
         margin: 0;
     }
 
-    @media only screen and (min-width: 571px) {
+    @media (max-width: 570px), (pointer: coarse) and (max-height: 570px) {
+        .text-columns {
+            --columns: 1;
+        }
+    }
+
+    @media (min-width: 571px) and (pointer: fine) {
         .text-columns-3 {
             --columns: 3;
         }

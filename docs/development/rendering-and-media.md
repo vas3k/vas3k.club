@@ -12,7 +12,7 @@ Both [RSS feeds](../../posts/rss.py) use `markdown_email` for public posts so re
 
 ## Markdown columns
 
-Use matching `{{` and `}}` or `{{{` and `}}}` on separate lines. Each nonempty line inside is one inline Markdown cell. The [Mistune plugin](../../common/markdown/plugins/columns.py) keeps ordinary paragraphs for email, RSS, Telegram and plain text. [Markdown CSS](../../frontend/static/css/components/markdown.css) centers incomplete rows and reduces three columns to two on mobile.
+Use matching `{{` and `}}` or `{{{` and `}}}` on separate lines. Each nonempty line inside is one inline Markdown cell. The [Mistune plugin](../../common/markdown/plugins/columns.py) keeps ordinary paragraphs for email, RSS, Telegram and plain text. [Markdown CSS](../../frontend/static/css/components/markdown.css) centers incomplete rows. Stack all cells on phones, including landscape. Use two columns on touch tablets and keep the requested two or three on desktop.
 
 ## Image paths
 
