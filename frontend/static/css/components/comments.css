@@ -4,6 +4,13 @@
     padding-left: 0;
 }
 
+    /* Empty threads stay in HTML so that the first reply can appear without a page reload. */
+    .comment-replies:not(:has(.replies > *)),
+    .reply-replies:not(:has(.replies > *)),
+    .reply:not(:has(.replies > *)) > .reply-side {
+        display: none;
+    }
+
     .replies-indent-normal {
         padding-left: 70px;
     }
@@ -133,6 +140,37 @@
         margin-top: 10px;
     }
 
+    .comment-form-form[aria-busy="true"] .button:disabled,
+    .reply-form-form[aria-busy="true"] .button:disabled {
+        position: relative;
+        color: transparent;
+        cursor: progress;
+    }
+
+    .comment-form-form[aria-busy="true"] .button:disabled::after,
+    .reply-form-form[aria-busy="true"] .button:disabled::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        width: 16px;
+        height: 16px;
+        box-sizing: border-box;
+        border: 2px solid rgba(0, 0, 0, .25);
+        border-top-color: #000;
+        border-radius: 50%;
+        animation: fa-spin .7s linear infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .comment-form-form[aria-busy="true"] .button:disabled::after,
+        .reply-form-form[aria-busy="true"] .button:disabled::after {
+            animation: none;
+            border-style: dotted;
+            border-color: #000;
+        }
+    }
+
 @media only screen and (max-width: 570px) {
     .reply-form {
         margin-top: 20px;
@@ -225,7 +263,7 @@
 
     .comment-layout-normal:not(.comment-scroll-selected):target > .comment-content,
     .reply:not(.comment-scroll-selected):target > .comment-content,
-    .comment:not(.comment-layout-normal):not(.comment-scroll-selected):target {
+    .comment:not(.comment-layout-normal):not(.comment-type-battle):not(.comment-scroll-selected):target {
         background-color: rgba(125, 232, 125, 0.3);
     }
 
@@ -801,6 +839,14 @@
     margin: 50px auto;
     text-align: center;
 }
+
+.comment-form-error {
+    padding: 10px;
+}
+
+    .comment-form-error:empty {
+        display: none;
+    }
 
 .comment-form-restriction {
     border-top: dashed 1px #6e6e6e;

@@ -1,5 +1,7 @@
 import Lightense from "lightense-images";
 
+import { mountIslands } from "./core/islands";
+import ClubApi from "./lib/api.service";
 import { isCommunicationForm } from "./lib/utils";
 import { getCollapsedCommentThreadsSet, collapseCommentThread } from "./lib/comments";
 
@@ -14,6 +16,7 @@ const App = {
     async onMount() {
         this.initializeImageZoom();
         this.blockCommunicationFormsResubmit();
+        this.initializeCommentForm();
         this.restoreCommentThreadsState();
         this.stabilizeAnchor();
         this.initializePostActions();
@@ -131,10 +134,10 @@ const App = {
 
         return fullMarkdownEditors;
     },
-    stylizeExternalLinks() {
+    stylizeExternalLinks(root = document) {
         const internal = location.hostname.replace(/^www\./, "");
 
-        const links = [...document.getElementsByTagName("a")];
+        const links = [...root.getElementsByTagName("a")];
 
         links.forEach((link) => {
             if (!link.hostname || link.hostname.replace(/^www\./, "") === internal) return;
@@ -153,8 +156,8 @@ const App = {
             link.insertBefore(img, link.firstChild);
         });
     },
-    initializeImageZoom() {
-        Lightense(document.querySelectorAll(".text-body figure img"), {
+    initializeImageZoom(root = document) {
+        Lightense(root.querySelectorAll(".text-body figure img"), {
             time: 100,
             padding: 40,
             offset: 40,
@@ -177,6 +180,71 @@ const App = {
             });
         });
     },
+    initializeCommentForm() {
+        const form = document.querySelector(".post-comments-form form");
+        if (!form) return;
+
+        const body = form.querySelector(".comment-form-body");
+        const error = form.querySelector(".comment-form-error");
+        const submitButton = form.querySelector('button[type="submit"]');
+
+        form.noValidate = true;
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const formData = new FormData(form);
+            formData.delete("attach-image");
+            let data;
+
+            form.ariaBusy = "true";
+            body.inert = true;
+            submitButton.disabled = true;
+            error.textContent = "";
+            try {
+                data = await ClubApi.postForm(form.action, formData);
+            } catch (failure) {
+                // ClubApi throws a plain Error with the reason, everything else means that there was no valid response
+                error.textContent =
+                    failure.name === "Error"
+                        ? failure.message
+                        : "🤷‍♂️ Сервер не ответил. Текст на месте, попробуй отправить ещё раз";
+                return;
+            } finally {
+                form.ariaBusy = "false";
+                body.inert = false;
+                submitButton.disabled = false;
+            }
+
+            form.reset();
+            document.querySelector(".js-first-comment-invite")?.remove();
+
+            // an open reply form belongs to the comment above it
+            const list = document.querySelector(".post-comments-list");
+            const firstNotPinned = list.querySelector(":scope > :not([data-pinned], .reply-form-container)");
+            if (formData.get("post_comment_order") === "-created_at" && firstNotPinned) {
+                firstNotPinned.insertAdjacentHTML("beforebegin", data.html);
+            } else {
+                list.insertAdjacentHTML("beforeend", data.html);
+            }
+
+            const comment = document.getElementById(`comment-${data.comment.id}`);
+            this.stylizeExternalLinks(comment);
+            this.initializeImageZoom(comment);
+            this.initializePostActions(comment);
+            mountIslands(comment);
+
+            // the same way to update :target and keep the focus as in ReplyForm.jsx
+            const { activeElement } = document;
+            const { scrollY } = window;
+            location.replace(`#${comment.id}`);
+            history.replaceState({ isCommentSent: true }, ""); // survives a reload, see stabilizeAnchor
+            activeElement.focus({ preventScroll: true });
+            window.scrollTo({ top: scrollY, behavior: "instant" });
+            comment.scrollIntoView({
+                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+            });
+        });
+    },
     restoreCommentThreadsState() {
         const comments = document.querySelectorAll(".reply, .comment");
         const collapsedSet = getCollapsedCommentThreadsSet();
@@ -187,15 +255,16 @@ const App = {
         }
     },
     async stabilizeAnchor() {
-        const target = document.querySelector(":target");
-        if (!target) return;
+        // Chrome sets :target later than this code runs and restores the scroll position inaccurately,
+        // so after a reload the page with a just sent comment has to wait for its target
+        if (!document.querySelector(":target") && !history.state?.isCommentSent) return;
 
         if (document.readyState !== "complete") {
             await new Promise((resolve) => window.addEventListener("load", resolve, { once: true }));
         }
         await document.fonts.ready;
 
-        target.scrollIntoView({ block: "start", behavior: "instant" });
+        document.querySelector(":target")?.scrollIntoView({ block: "start", behavior: "instant" });
     },
     initializeNavigation() {
         const app = document.getElementById("app");
@@ -230,8 +299,8 @@ const App = {
         mobileSearch.addEventListener("change", () => app.classList.remove("mobile-search-opened"));
         window.addEventListener("pageshow", () => app.classList.remove("mobile-menu-opened", "mobile-search-opened"));
     },
-    initializePostActions() {
-        document.querySelectorAll(".js-post-action").forEach((link) => {
+    initializePostActions(root = document) {
+        root.querySelectorAll(".js-post-action").forEach((link) => {
             link.addEventListener("click", async (e) => {
                 e.preventDefault();
 

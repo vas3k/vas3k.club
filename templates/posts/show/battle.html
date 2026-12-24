@@ -107,22 +107,20 @@
         {% endif %}
 
         {% if post.is_commentable and not post.comment_count %}
-            <div class="post-comments-title">
+            <div class="post-comments-title js-first-comment-invite">
                 <a href="#comments" class="post-comments-count">
                     Аргументируйте первым 👇
                 </a>
             </div>
         {% endif %}
 
-        {% if comments %}
-            {% if post.is_commentable and me %}
-                {% url "create_comment" post.slug as create_comment_url %}
-                        <div>{% react "ReplyForm" comment_order=comment_order avatar_url=me.get_avatar username=me.full_name create_comment_url=create_comment_url %}</div>
-            {% endif %}
-            <div class="post-comments-list">
-                {% include "comments/list.html" with comments=comments reply_form=reply_form type="battle" %}
-            </div>
+        {% if post.is_commentable and me %}
+            {% url "api_list_post_comments" post.type post.slug as create_reply_url %}
+            <div>{% react "ReplyForm" avatar_url=me.get_avatar username=me.full_name create_reply_url=create_reply_url %}</div>
         {% endif %}
+        <div class="post-comments-list">
+            {% include "comments/list.html" with comments=comments reply_form=reply_form type="battle" %}
+        </div>
 
         {% if me and me.is_active_membership and post.is_commentable or me.is_moderator %}
             <div class="post-comments-form">

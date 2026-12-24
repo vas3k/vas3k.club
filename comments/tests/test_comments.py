@@ -3,6 +3,7 @@ from django.test.client import RequestFactory
 from django.urls import reverse
 from unittest.mock import patch
 
+from authn.models.openid import OAuth2App, OAuth2Token
 from comments.models import Comment
 from comments.views import create_comment
 from debug.helpers import HelperClient
@@ -363,6 +364,92 @@ class TestCommentCreateAndEditEdgeCases(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Comment.objects.filter(post=self.post).count(), 0)
+
+    def test_api_post_comment_rejects_closed_post_for_non_moderator(self):
+        self.post.is_commentable = False
+        self.post.save(update_fields=["is_commentable"])
+        client = HelperClient(self.other_user)
+        client.authorise()
+
+        response = client.post(
+            reverse("api_list_post_comments", args=[self.post.type, self.post.slug]),
+            data={"text": "Blocked"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "access-forbidden")
+        self.assertEqual(Comment.objects.filter(post=self.post).count(), 0)
+
+    def test_api_post_comment_rejects_reply_to_comment_from_another_post(self):
+        other_post = self.creator.create_post(is_public=True)
+        foreign_comment = Comment.objects.create(author=other_post.author, post=other_post, text="Foreign")
+        client = HelperClient(self.other_user)
+        client.authorise()
+
+        response = client.post(
+            reverse("api_list_post_comments", args=[self.post.type, self.post.slug]),
+            data={"text": "Reply", "reply_to_id": str(foreign_comment.id)},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "access-forbidden")
+        self.assertFalse(Comment.objects.exclude(id=foreign_comment.id).exists())
+
+    @patch("comments.helpers.is_comment_rate_limit_exceeded", return_value=True)
+    def test_api_post_comment_rate_limit_denied(self, _mock_rate_limit):
+        client = HelperClient(self.other_user)
+        client.authorise()
+
+        response = client.post(
+            reverse("api_list_post_comments", args=[self.post.type, self.post.slug]),
+            data={"text": "Too much"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "rate-limit")
+        self.assertEqual(Comment.objects.filter(post=self.post).count(), 0)
+
+    def test_api_post_comment_subscribes_by_checkbox_and_role(self):
+        for user, data, subscription_type in [
+            (self.author, {"subscribe_to_post": "on"}, PostSubscription.TYPE_ALL_COMMENTS),
+            (self.other_user, {"subscribe_to_post": "on"}, PostSubscription.TYPE_TOP_LEVEL_ONLY),
+            (self.moderator, {}, None),
+        ]:
+            with self.subTest(subscription_type=subscription_type):
+                client = HelperClient(user)
+                client.authorise()
+
+                response = client.post(
+                    reverse("api_list_post_comments", args=[self.post.type, self.post.slug]),
+                    data={"text": "Subscribe me", **data},
+                )
+
+                self.assertEqual(response.status_code, 200)
+                subscription = PostSubscription.objects.filter(user=user, post=self.post).first()
+                self.assertEqual(subscription.type if subscription else None, subscription_type)
+
+    def test_api_post_comment_denied_for_apps(self):
+        app = OAuth2App.objects.create(name="Comments test app", owner=self.other_user, scope="openid")
+        token = OAuth2Token.objects.create(
+            user=self.other_user, client_id=app.client_id, token_type="Bearer", scope="openid",
+            access_token="comments-access-token", refresh_token="comments-refresh-token", expires_in=3600,
+        )
+        url = reverse("api_list_post_comments", args=[self.post.type, self.post.slug])
+
+        for headers in [
+            {"Authorization": f"Bearer {token.access_token}"},
+            {"X-Service-Token": app.service_token},
+        ]:
+            with self.subTest(headers=headers):
+                response = self.client.post(url, data={"text": "Beep boop"}, headers=headers)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["error"]["code"], "api-access-denied")
+                self.assertFalse(Comment.objects.filter(post=self.post).exists())
+
+                response = self.client.get(url, headers=headers)
+
+                self.assertEqual(response.status_code, 200)
 
     def test_edit_deleted_comment_denied_for_author(self):
         comment = Comment.objects.create(author=self.author, post=self.post, text="To be deleted")

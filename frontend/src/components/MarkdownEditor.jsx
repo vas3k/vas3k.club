@@ -7,6 +7,7 @@ import { initSettings, isFileAllowed, uploadFile } from "../vendor/inline-attach
 export default function MarkdownEditor({ value = "", focused = false, onChange, className = "" }) {
     const textarea = useRef(null);
     const notifyChange = useEffectEvent((text) => onChange?.(text));
+    const [resetKey, setResetKey] = useState(0);
     const [suggestions, setSuggestions] = useState({ users: [], index: 0, top: 0, left: 0 });
     const suggest = useRef(null);
     const insertSuggestion = useRef(null);
@@ -156,18 +157,30 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
                 mde.codemirror.execCommand("goDocEnd");
             }
         }
+        // a new editor doesn't remember the undo history and unfinished uploads of the previous text
+        const onReset = () => {
+            // the old editor can remove its listeners only while its textarea is still in the form
+            mde?.codemirror.off("change", onEditorChange);
+            mde?.cleanup();
+            mde?.toTextArea();
+            mde = null;
+            setSuggestions({ users: [], index: 0 });
+            setResetKey((current) => current + 1);
+        };
         form?.addEventListener("keydown", handleFormSubmissionShortcuts);
+        form?.addEventListener("reset", onReset);
         return () => {
             disposed = true;
             clearTimeout(timer);
             revision++;
             form?.removeEventListener("keydown", handleFormSubmissionShortcuts);
+            form?.removeEventListener("reset", onReset);
             fileInput?.removeEventListener("change", upload);
             input.removeEventListener("input", onEditorChange);
             detachUpload?.();
             mde?.toTextArea();
         };
-    }, []);
+    }, [resetKey]);
 
     return (
         <div
@@ -196,7 +209,7 @@ export default function MarkdownEditor({ value = "", focused = false, onChange, 
                 }
             }}
         >
-            <div className="comment-markdown-editor">
+            <div key={resetKey} className="comment-markdown-editor">
                 <textarea
                     ref={textarea}
                     name="text"

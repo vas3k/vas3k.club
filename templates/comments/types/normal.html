@@ -111,13 +111,11 @@
     </div>
 
     <div class="comment-replies thread-collapse-toggle">
-        {% if replies %}
-            <div class="replies">
-                {% for reply_tree in replies %}
-                    {% include "comments/types/reply.html" with comment=reply_tree.comment reply_to=reply_tree.comment replies=reply_tree.replies %}
-                {% endfor %}
-            </div>
-            <div class="clearfix20"></div>
-        {% endif %}
+        <div class="replies" id="replies-{{ comment.id }}">
+            {% for reply_tree in replies %}
+                {% include "comments/types/reply.html" with comment=reply_tree.comment reply_to=reply_tree.comment replies=reply_tree.replies %}
+            {% endfor %}
+        </div>
+        <div class="clearfix20"></div>
     </div>
 </div>

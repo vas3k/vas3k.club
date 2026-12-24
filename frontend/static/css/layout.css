@@ -437,6 +437,11 @@
         align-self: end;
     }
 
+    .reply-form-error {
+        grid-column: 2 / -1;
+        padding-top: 8px;
+    }
+
     .reply-form-attach-image {
         display: block;
         position: relative;

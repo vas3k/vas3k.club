@@ -8,11 +8,9 @@
     {% include "comments/types/muted.html" with comment=comment replies=replies %}
 {% else %}
     <div class="reply {% if comment.created_at > post_last_view_at %}comment-is-new{% endif %}" id="comment-{{ comment.id }}">
-        {% if replies %}
-            <div class="reply-side" data-comment-collapse>
-                <div class="thread-ruler"></div>
-            </div>
-        {% endif %}
+        <div class="reply-side" data-comment-collapse>
+            <div class="thread-ruler"></div>
+        </div>
         <div class="comment-content {% if comment.metadata.badges %}comment-is-badged{% endif %}">
             <div class="reply-header">
                 <a class="avatar reply-avatar" href="{% url "profile" comment.author.slug %}">
@@ -99,13 +97,11 @@
         </div>
 
         <div class="reply-replies thread-collapse-toggle">
-            {% if replies %}
-                <div class="replies">
-                    {% for reply_reply in replies %}
-                        {% include "comments/types/reply.html" with comment=reply_reply reply_to=comment replies=None %}
-                    {% endfor %}
-                </div>
-            {% endif %}
+            <div class="replies" id="replies-{{ comment.id }}">
+                {% for reply_reply in replies %}
+                    {% include "comments/types/reply.html" with comment=reply_reply reply_to=comment replies=None %}
+                {% endfor %}
+            </div>
         </div>
     </div>
 {% endif %}
