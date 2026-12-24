@@ -1,13 +1,12 @@
 from datetime import datetime, timedelta
-from types import SimpleNamespace
 from xml.etree import ElementTree
 
 from bs4 import BeautifulSoup
 from django.test import TestCase, Client, SimpleTestCase
 
-from posts.rss import NewPostsRss
-
+from debug.utils_for_tests import login
 from posts.models.post import Post
+from posts.rss import NewPostsRss
 from users.models.user import User
 
 
@@ -64,12 +63,85 @@ class TestNewPostsRss(TestCase):
         self.assertNotIn("rss_pending", content)
         self.assertNotIn("rss_none", content)
 
-    def test_private_post_shown_in_rss(self):
-        _create_post("rss_private", self.user, is_public=False)
+    def test_private_posts_and_weekly_digest_hide_content_in_both_feeds(self):
+        digest = "<style>table { border: 0 }</style><table><tr><td>Private digest</td></tr></table>"
+        _create_post("rss_private", self.user, is_public=False, text="Private post", html="<p>Private post</p>")
+        _create_post("rss_digest", self.user, type=Post.TYPE_WEEKLY_DIGEST, is_public=False, text=digest, html=digest)
 
-        content = self.client.get("/posts.rss").content.decode()
+        for url in ("/posts.rss", f"/user/{self.user.slug}/posts.rss"):
+            with self.subTest(url=url):
+                content = self.client.get(url).content.decode()
+                self.assertIn("rss_private", content)
+                self.assertIn("rss_digest", content)
+                self.assertNotIn("Private", content)
+                self.assertNotIn("table", content)
 
-        self.assertIn("rss_private", content)
+    def test_post_and_digest_access_is_scoped_to_each_feed_request(self):
+        body = '<style>.hidden { color: red }</style><p>Private <b>news</b>.</p><p>Second</p>'
+        teaser = '<style>p { color: red }</style><p style="color: red">Weekly &amp; monthly</p>'
+        _create_post("issue", self.user, type=Post.TYPE_WEEKLY_DIGEST, is_public=False,
+                     text=body, html=body, metadata={"og_description": teaser})
+        _create_post("empty", self.user, type=Post.TYPE_WEEKLY_DIGEST, is_public=False, text=body, html=body)
+        _create_post("open", self.user, type=Post.TYPE_WEEKLY_DIGEST, text="<p>Open</p>")
+        _create_post("ordinary", self.user, is_public=False, text="Private **article**", html="<p>Cached body</p>")
+        _create_post("preview", self.user, is_public=False, text="Private **story**", html="<p>Cached story</p>",
+                     metadata={"og_description": '<style>b { color: red }</style><b style="color: red">Story</b>'})
+
+        member = Client()
+        login(member, _create_user("reader"))
+        expired = Client()
+        login(expired, _create_user("expired", membership_expires_at=datetime.utcnow() - timedelta(days=1)))
+        banned = Client()
+        login(banned, _create_user("banned", is_banned_until=datetime.utcnow() + timedelta(days=1)))
+        pending = Client()
+        login(pending, _create_user("pending", moderation_status=User.MODERATION_STATUS_ON_REVIEW))
+
+        for url in ("/posts.rss", f"/user/{self.user.slug}/posts.rss"):
+            for client in (self.client, member, expired, banned, pending, member, self.client):
+                with self.subTest(url=url, client=client):
+                    response = client.get(url)
+                    self.assertIn("private", response["Cache-Control"])
+                    self.assertIn("no-store", response["Cache-Control"])
+                    self.assertIn("Cookie", response["Vary"])
+                    self.assertNotIn("Эта страница доступна только участникам Клуба".encode(), response.content)
+                    self.assertNotIn(b"Cached", response.content)
+                    self.assertNotIn(b"color: red", response.content)
+                    feed = ElementTree.fromstring(response.content)
+                    descriptions = {item.findtext("title"): item.findtext("description")
+                                    for item in feed.findall("channel/item")}
+                    self.assertEqual(descriptions["Post open"], "Open")
+
+                    if client is member:
+                        self.assertEqual(descriptions["Post ordinary 🔒"], "<p>Private <strong>article</strong></p>")
+                        self.assertEqual(descriptions["Post preview 🔒"], "<p>Private <strong>story</strong></p>")
+                        self.assertEqual(descriptions["Post issue 🔒"], "Private news.\n\nSecond")
+                        self.assertEqual(descriptions["Post empty 🔒"], "Private news.\n\nSecond")
+                    else:
+                        self.assertNotIn(b"Private", response.content)
+                        self.assertEqual(descriptions["Post ordinary 🔒"], "")
+                        self.assertEqual(descriptions["Post preview 🔒"], "Story")
+                        self.assertEqual(descriptions["Post issue 🔒"], "Weekly &amp; monthly")
+                        self.assertEqual(descriptions["Post empty 🔒"], "")
+
+            token = member.cookies["token"].value
+            response = self.client.get(url, {"token": token})
+            self.assertIn(b"Private news.", response.content)
+            self.assertIn(b"article", response.content)
+            self.assertNotIn(token.encode(), response.content)
+
+    def test_public_digest_as_text_in_both_feeds(self):
+        digest = (
+            "<html><head><title>Mail</title><style>table { border: 0 }</style></head>"
+            "<body><style>td { color: red }</style><table><tr><td style=\"color: blue\">Week</td>"
+            "<td>One &amp; &lt;img&gt;</td></tr></table><p>Next\n line<br>End</p></body></html>"
+        )
+        _create_post("journal", self.user, type=Post.TYPE_WEEKLY_DIGEST, is_public=True, text=digest, html=digest)
+
+        for url in ("/posts.rss", f"/user/{self.user.slug}/posts.rss"):
+            with self.subTest(url=url):
+                feed = ElementTree.fromstring(self.client.get(url).content)
+                self.assertEqual(feed.findtext("channel/item/description"),
+                                 "Week One &amp; &lt;img&gt;\n\nNext line\n\nEnd")
 
     def test_public_markdown_in_both_feeds(self):
         text = (
@@ -131,13 +203,6 @@ class TestUserPostsRss(TestCase):
         self.assertNotIn("urss_pending", content)
         self.assertNotIn("urss_none", content)
 
-    def test_private_post_shown_in_user_rss(self):
-        _create_post("urss_private", self.user, is_public=False)
-
-        content = self.client.get(f"/user/{self.user.slug}/posts.rss").content.decode()
-
-        self.assertIn("urss_private", content)
-
     def test_nonexistent_user_returns_404(self):
         response = self.client.get("/user/no_such_user/posts.rss")
         self.assertEqual(response.status_code, 404)
@@ -145,12 +210,14 @@ class TestUserPostsRss(TestCase):
 
 class TestRssPrivacy(SimpleTestCase):
     def test_public_body_is_bounded_and_escaped(self):
-        post = SimpleNamespace(is_public=True, text="Public text " * 1000, description="Short teaser")
+        post = Post(is_public=True, visibility=Post.VISIBILITY_EVERYWHERE, text="Public text " * 1000,
+                    type=Post.TYPE_POST, html="Short teaser")
         description = str(NewPostsRss().item_description(post))
         self.assertEqual(len(BeautifulSoup(description, "html.parser").get_text()), 5000)
         self.assertNotEqual(description, post.description)
 
-    def test_members_body_never_enters_rss(self):
-        post = SimpleNamespace(is_public=False, text="PRIVATE BODY MUST STAY PRIVATE " * 100,
-                               description="Existing public teaser")
-        self.assertEqual(NewPostsRss().item_description(post), post.description)
+    def test_guest_cannot_read_body_derived_description(self):
+        post = Post(is_public=False, visibility=Post.VISIBILITY_EVERYWHERE, text="Private body",
+                    type=Post.TYPE_POST, html="<p>Private body</p>")
+        self.assertEqual(post.description, "Private body")
+        self.assertEqual(NewPostsRss().item_description(post), "")

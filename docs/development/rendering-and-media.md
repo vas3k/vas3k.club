@@ -6,7 +6,7 @@ Posts and comments store source text and can cache rendered HTML. Choose the tar
 
 Keep provider URL parsing in `common/embeds.py` and output-specific markup in each renderer. Preserve ordinary inline links when changing standalone embeds. Check link posts and Markdown separately. Browser HTML, email and Telegram support different markup.
 
-Both [RSS feeds](../../posts/rss.py) use `markdown_email` for public posts so readers receive inline images and links without browser-only embeds. Limit previews to 5,000 text characters without breaking HTML tags.
+Both [RSS feeds](../../posts/rss.py) use `markdown_email` for Markdown posts the reader can open so readers receive inline images and links without browser-only embeds. Limit previews to 5,000 text characters without breaking HTML tags. For all posts, select the [permitted source](../community/feeds-and-ranking.md#wider-distribution) before parsing. Check `can_view` and, for private bodies, the session reader and `get_access_denied_reason`. For weekly digest bodies and public Open Graph summaries, remove styles, scripts and markup, separate cells and paragraphs, then escape up to 5,000 text characters. Instantiate each feed per request and keep responses private, non-cacheable and varied by cookie. Never fall back to `Post.description`, which comes from cached body HTML.
 
 ## Image paths
 
