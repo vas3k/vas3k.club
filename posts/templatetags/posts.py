@@ -9,7 +9,7 @@ from django.utils.html import escape, strip_tags
 from django.utils.safestring import mark_safe
 
 from common.embeds import CUSTOM_ICONS, parse_embed_url, parse_favicon_url, parse_youtube_url, parse_social_url
-from common.markdown.markdown import markdown_text, markdown_plain, markdown_tg
+from common.markdown.markdown import markdown_text, markdown_plain, markdown_tg, markdown_tg_rich
 from posts.helpers import extract_any_image
 from posts.models.post import Post
 
@@ -82,6 +82,33 @@ def render_tg(text, truncate=None):
         result = mark_safe("\n" + result)
 
     return result
+
+
+@register.simple_tag()
+def render_tg_rich(text, more_url="", truncate=30000):
+    result = markdown_tg_rich(text)
+
+    if truncate and len(result) > int(truncate):
+        desired_length = int(truncate)
+        current_limit = desired_length
+        attempt = 0
+        max_attempts = 30
+
+        while len(result) > desired_length and current_limit > 0:
+            attempt += 1
+
+            if attempt > max_attempts:
+                break
+
+            result = truncatechars_html(result, current_limit)
+            current_limit -= 500
+
+        if more_url:
+            result = f'{result}\n<p>Весь текст не уместился, <a href="{more_url}">продолжение в клубе</a></p>'
+        else:
+            result = f"{result}\n<p>Весь текст не уместился</p>"
+
+    return mark_safe(result)
 
 
 @register.simple_tag()

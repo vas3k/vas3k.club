@@ -1,5 +1,8 @@
-💬 <b>Новый реплай к вашему комментарию под постом «<a href="{{ settings.APP_HOST }}{% url "show_post" comment.post.type comment.post.slug %}#comment-{{ comment.id }}">{{ comment.post.title }}</a>»</b>
+{% load posts %}{% if is_rich %}<p>💬 <b>Новый реплай к вашему комментарию под постом «<a href="{{ settings.APP_HOST }}{% url "show_post" comment.post.type comment.post.slug %}#comment-{{ comment.id }}">{{ comment.post.title }}</a>»</b></p>
+<p><b>{{ comment.author.full_name }}:</b></p>
+{% render_tg_rich comment.text comment_url %}
+<p><i>↩ Вы можете ответить просто реплайнув на это сообщение</i></p>{% else %}💬 <b>Новый реплай к вашему комментарию под постом «<a href="{{ settings.APP_HOST }}{% url "show_post" comment.post.type comment.post.slug %}#comment-{{ comment.id }}">{{ comment.post.title }}</a>»</b>
 
-{% load posts %}<b>{{ comment.author.full_name }}:</b> {% render_tg comment.text 3000 %}
+<b>{{ comment.author.full_name }}:</b> {% render_tg comment.text 3000 %}
 
-<i>↩ Вы можете ответить просто реплайнув на это сообщение</i>
+<i>↩ Вы можете ответить просто реплайнув на это сообщение</i>{% endif %}

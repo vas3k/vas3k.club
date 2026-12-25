@@ -4,7 +4,12 @@ from mistune.plugins.table import NP_TABLE_PATTERN, TABLE_PATTERN, parse_nptable
 from common.markdown.club_renderer import ClubRenderer
 from common.markdown.email_renderer import EmailRenderer
 from common.markdown.plain_renderer import PlainRenderer
-from common.markdown.telegram_renderer import TelegramRenderer
+from common.markdown.telegram_renderer import (
+    MEDIA_BLOCK_END,
+    MEDIA_BLOCK_START,
+    TelegramRenderer,
+    TelegramRichRenderer,
+)
 from common.markdown.plugins.clicker import clicker
 from common.markdown.plugins.columns import columns
 
@@ -52,12 +57,21 @@ def markdown_text(text, renderer=ClubRenderer, uniq_id=None, disable_mentions=Fa
     # Mistune otherwise treats a line starting with >!text!< as a block spoiler.
     markdown.block.specification["block_quote"] = r"^(?! {0,3}>!.+?!<)" + markdown.block.specification["block_quote"]
 
-    if renderer is ClubRenderer:
+    if renderer in (ClubRenderer, TelegramRichRenderer):
         markdown.before_render_hooks.append(spoiler_titles)
     else:
         markdown.renderer.block_spoiler = markdown.renderer.inline_spoiler = lambda content: content
 
-    return (markdown(text) or "").strip()
+    if renderer is TelegramRichRenderer:
+        markdown.renderer.register("clicker_item", markdown.renderer.clicker_item)
+        markdown.renderer.register("table_cell", markdown.renderer.table_cell)
+
+    rendered = (markdown(text) or "").strip()
+
+    if renderer is TelegramRichRenderer:
+        rendered = rendered.replace(MEDIA_BLOCK_START, "").replace(MEDIA_BLOCK_END, "")
+
+    return rendered
 
 
 def markdown_plain(text):
@@ -66,6 +80,10 @@ def markdown_plain(text):
 
 def markdown_tg(text):
     return markdown_text(text, renderer=TelegramRenderer)
+
+
+def markdown_tg_rich(text):
+    return markdown_text(text, renderer=TelegramRichRenderer)
 
 
 def markdown_email(text):

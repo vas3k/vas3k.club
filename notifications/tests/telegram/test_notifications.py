@@ -49,7 +49,7 @@ class TestCommentMentionNotifications(TestCase):
             text=text,
         )
 
-    @patch("notifications.telegram.comments.send_telegram_message")
+    @patch("notifications.telegram.comments.send_telegram_rich_message")
     @patch("notifications.telegram.comments.render_html_message", return_value="<b>test</b>")
     @patch("notifications.telegram.comments.PostSubscription.post_subscribers", return_value=[])
     def test_notifies_all_mentioned_users(self, mock_subs, mock_render, mock_send):
@@ -62,7 +62,7 @@ class TestCommentMentionNotifications(TestCase):
 
         self.assertEqual(mock_send.call_count, 5)
 
-    @patch("notifications.telegram.comments.send_telegram_message")
+    @patch("notifications.telegram.comments.send_telegram_rich_message")
     @patch("notifications.telegram.comments.render_html_message", return_value="<b>test</b>")
     @patch("notifications.telegram.comments.PostSubscription.post_subscribers", return_value=[])
     def test_skips_nonexistent_mentioned_users(self, mock_subs, mock_render, mock_send):
@@ -72,7 +72,7 @@ class TestCommentMentionNotifications(TestCase):
 
         mock_send.assert_not_called()
 
-    @patch("notifications.telegram.comments.send_telegram_message")
+    @patch("notifications.telegram.comments.send_telegram_rich_message")
     @patch("notifications.telegram.comments.render_html_message", return_value="<b>test</b>")
     @patch("notifications.telegram.comments.PostSubscription.post_subscribers", return_value=[])
     def test_does_not_notify_muted_users(self, mock_subs, mock_render, mock_send):
@@ -86,7 +86,7 @@ class TestCommentMentionNotifications(TestCase):
         mock_send.assert_not_called()
 
     @patch("notifications.telegram.comments.notify_moderators_on_mention")
-    @patch("notifications.telegram.comments.send_telegram_message")
+    @patch("notifications.telegram.comments.send_telegram_rich_message")
     @patch("notifications.telegram.comments.render_html_message", return_value="<b>test</b>")
     @patch("notifications.telegram.comments.PostSubscription.post_subscribers", return_value=[])
     def test_moderator_mention_triggers_moderator_notification(self, mock_subs, mock_render, mock_send, mock_mod):
@@ -97,7 +97,7 @@ class TestCommentMentionNotifications(TestCase):
         mock_mod.assert_called_once_with(comment)
         mock_send.assert_not_called()
 
-    @patch("notifications.telegram.comments.send_telegram_message")
+    @patch("notifications.telegram.comments.send_telegram_rich_message")
     @patch("notifications.telegram.comments.render_html_message", return_value="<b>test</b>")
     @patch("notifications.telegram.comments.PostSubscription.post_subscribers", return_value=[])
     def test_duplicate_mention_sends_one_notification(self, mock_subs, mock_render, mock_send):
@@ -108,7 +108,7 @@ class TestCommentMentionNotifications(TestCase):
 
         self.assertEqual(mock_send.call_count, 1)
 
-    @patch("notifications.telegram.comments.send_telegram_message")
+    @patch("notifications.telegram.comments.send_telegram_rich_message")
     @patch("notifications.telegram.comments.render_html_message", return_value="<b>test</b>")
     @patch("notifications.telegram.comments.PostSubscription.post_subscribers", return_value=[])
     @patch("notifications.telegram.comments.Friend.friends_for_user", return_value=[])

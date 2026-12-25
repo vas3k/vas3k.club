@@ -6,7 +6,7 @@ The originating view, bot handler or command decides which event occurred. It qu
 
 ## Telegram
 
-Use `notifications/telegram/common.py` for rendering and sends and the worker’s `SyncBot` from `notifications/telegram/bot.py`. Do not start an event loop in a queued job or send through a running bot. Store Club templates under `templates/notifications/`. Use Telegram-compatible HTML and the shared Markdown renderer for authored text.
+Use `notifications/telegram/common.py` for rendering and sends and the worker’s `SyncBot` from `notifications/telegram/bot.py`. Do not start an event loop in a queued job or send through a running bot. Store Club templates under `templates/notifications/`. Use Telegram-compatible HTML and the shared Markdown renderers for authored text. Comment notifications send Telegram Rich Messages (`send_telegram_rich_message` via `sendRichMessage` with Rich HTML from `markdown_tg_rich`) and fall back to `send_telegram_message` on `TelegramError`.
 
 `notify_on_comment_created` evaluates post subscriptions, replies, the online channel, room broadcasts, followers and mentions. The per-call `notified_user_ids` set helps prevent duplicate personal delivery. Check mutes and recipient identity before personal sends. A room restriction belongs inside the room branch. [Comment delivery rules](../community/comments.md)
 
