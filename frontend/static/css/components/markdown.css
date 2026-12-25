@@ -48,13 +48,17 @@
     text-decoration-thickness: 0.16em;
 }
 
-.text-body a.user-mention {
+:is(.text-body a, .CodeMirror span).user-mention {
     font: 700 1.06em/1 var(--sans-font);
     text-decoration: none;
 }
 
-    .text-body a.user-mention:not(:has(img)) {
+    :is(.text-body a, .CodeMirror span).user-mention:not(:has(img)) {
         font-weight: 500;
+    }
+
+    .CodeMirror .user-mention {
+        cursor: text;
     }
 
     .user-mention-prefix {

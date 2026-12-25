@@ -24,9 +24,11 @@ afterEach(() => {
     editor?.toTextArea();
     view = editor = null;
     document.body.replaceChildren();
+    delete document.body.dataset.usersUrl;
     delete Range.prototype.getBoundingClientRect;
     delete Range.prototype.getClientRects;
     delete Element.prototype.scrollIntoView;
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
@@ -38,6 +40,7 @@ function openPost() {
 }
 
 it.each([false, true])("completes a post mention at the cursor (mobile %s)", async (mobile) => {
+    document.body.dataset.usersUrl = "/users.json";
     vi.stubGlobal("matchMedia", () => ({ matches: mobile }));
     fetch.mockResolvedValueOnce(Response.json({ users: [{ slug: "kate", full_name: "Екатерина" }] }));
     const cm = openPost();
@@ -50,12 +53,76 @@ it.each([false, true])("completes a post mention at the cursor (mobile %s)", asy
         return item;
     });
     expect(fetch).toHaveBeenCalledWith("/search/users.json?q=" + encodeURIComponent("Ек"), expect.anything());
+    vi.useFakeTimers();
     if (mobile) option.click();
     else cm.getInputField().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     expect(cm.getValue()).toBe("Привет @kate мир");
     expect(editor.element.value).toBe(cm.getValue());
     expect(cm.getCursor().ch).toBe(13);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(cm.getAllMarks()).toHaveLength(mobile ? 0 : 1);
+    expect(fetch).toHaveBeenCalledOnce();
     expect(document.querySelector(".mention-autocomplete-hint")).toBeNull();
+});
+
+it("previews desktop mentions without changing Markdown or hiding code", async () => {
+    document.body.dataset.usersUrl = "/users.json";
+    fetch.mockResolvedValueOnce(Response.json({ users: [{ slug: "alex", full_name: "Alex Doe", avatar: "/a.png" }] }));
+    const cm = openPost();
+    const text = "@alex, привет @alex и @unknown\n\n` @alex`\n\n```\n@alex\n```";
+    cm.setValue(text);
+    cm.execCommand("goDocEnd");
+    await vi.waitFor(() => expect(cm.getAllMarks()).toHaveLength(2));
+    const [first, second] = cm.getAllMarks().map(mark => mark.replacedWith);
+    expect(first.textContent).toBe("@Alex Doe");
+    expect(second.querySelector("img").getAttribute("src")).toBe("/a.png");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1].body).toBe("slugs=alex&slugs=unknown");
+    expect(editor.element.value).toBe(text);
+    first.click();
+    expect(cm.getCursor().ch).toBe(5);
+    expect(cm.getAllMarks()).toHaveLength(1);
+    cm.replaceSelection("a");
+    expect(cm.getValue()).toBe(text.replace("@alex", "@alexa"));
+});
+
+it("restores mentions after editing and skips rescans when navigating ordinary paragraphs", async () => {
+    vi.useFakeTimers();
+    document.body.dataset.usersUrl = "/users.json";
+    fetch.mockResolvedValueOnce(Response.json({ users: [{ slug: "vera", full_name: "Вера" }] }));
+    const cm = openPost();
+    cm.setValue("@vera, привет!\nВторой абзац.");
+    cm.execCommand("goDocEnd");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(cm.getAllMarks()[0].replacedWith.textContent).toBe("@Вера");
+
+    cm.setCursor(0, 3);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(cm.getAllMarks()).toHaveLength(0);
+    cm.setCursor(1, 0);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(cm.getAllMarks()).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledOnce();
+
+    const scan = vi.spyOn(cm, "getAllMarks");
+    cm.setCursor(1, 5);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(scan).not.toHaveBeenCalled();
+});
+
+it("ignores a late profile response after editing the slug", async () => {
+    document.body.dataset.usersUrl = "/users.json";
+    let resolve;
+    fetch.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    const cm = openPost();
+    cm.setValue("@before ");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    vi.useFakeTimers();
+    cm.setValue("Исправлено");
+    resolve(Response.json({ users: [{ slug: "before", full_name: "Before" }] }));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(cm.getAllMarks()).toHaveLength(0);
+    expect(editor.element.value).toBe("Исправлено");
 });
 
 it("dismisses post suggestions when moving away from a mention", async () => {
@@ -302,6 +369,18 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
             <div id="comment-a"><button data-reply-to="a" data-reply-username="alice"></button></div>
             <div id="comment-b"><button data-reply-to="b"></button></div>`;
         view = render(ReplyForm);
+    });
+
+    it("immediately previews the reply recipient only in desktop CodeMirror", () => {
+        document.body.dataset.usersUrl = "/users.json";
+        document.body.insertAdjacentHTML("beforeend",
+            '<a class="comment-header-author-name" data-author-slug="alice">Alice</a>');
+        const input = reply("a");
+        const cm = document.querySelector(".CodeMirror")?.CodeMirror;
+        if (mode === "desktop") expect(cm.getAllMarks()[0]?.replacedWith.textContent).toBe("@Alice");
+        else expect(document.querySelector(".user-mention")).toBeNull();
+        expect(input.value).toBe("@alice, ");
+        expect(fetch).not.toHaveBeenCalled();
     });
 
     it("syncs the uploaded URL, cursor and draft, and submits once after switching replies", async () => {

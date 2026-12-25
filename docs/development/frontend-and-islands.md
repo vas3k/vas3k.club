@@ -13,7 +13,7 @@ Django owns navigation, HTML, initial data and form submission. Use native contr
 
 Derive values during render and handle actions in event handlers. Use effects for external systems. Mirror props in state only for explicitly initial values. Clean up listeners, timers, object URLs, requests, Mapbox and EasyMDE instances. Preserve existing map algorithms and hidden coordinates.
 
-Share [mention autocomplete](search-and-derived-data.md#people-search) through `frontend/src/lib/mentions.js` for post composition and both reply inputs. Keep it off Godmode fields.
+Share [mention autocomplete](search-and-derived-data.md#people-search) through `frontend/src/lib/mentions.js` for post composition and both reply inputs. Keep it off Godmode fields. On desktop, preview resolved mentions with CodeMirror marks. Reveal the original slug for editing and keep it in drafts, clipboard and submitted Markdown. Reuse local authors and batch missing profiles. Leave mobile inputs unchanged.
 
 Keep `@slug` in Markdown, editors and cached HTML. Start `this.initializeMentions()` first in `App.onMount()` without waiting for the API. On member pages, `parseAndRenderMentions` in `frontend/src/lib/mentions.js` upgrades matching profile links inside `.text-body`. Use the [batch user lookup](search-and-derived-data.md#people-search). Show a linked `@Full Name` instead of an avatar at the start of each Markdown body. Keep avatars on later mentions, including those starting a new paragraph. Leave unresolved links clickable. Render profile and badge bios with `markdown_without_mentions` so Telegram handles stay plain text.
 
