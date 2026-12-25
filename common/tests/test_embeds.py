@@ -49,7 +49,6 @@ class TestEmbedParsers(SimpleTestCase):
 
     def test_social_urls_use_fixed_player_hosts(self):
         cases = [
-            ("https://www.tiktok.com/@scout2015/video/6718335390845095173", "TikTok", "vertical"),
             ("https://soundcloud.com/artist/track", "SoundCloud", "audio"),
             ("https://www.soundcloud.com/artist/sets/playlist", "SoundCloud", "audio"),
             ("https://open.spotify.com/track/0Lr4kGOYn9l83EjuK6cZFQ", "Spotify", "audio"),
@@ -65,8 +64,7 @@ class TestEmbedParsers(SimpleTestCase):
 
     def test_unsupported_social_urls_remain_links(self):
         for url in [
-            "https://tiktok.com.evil.example/@user/video/123",
-            "https://www.tiktok.com/@user/video/not-a-number",
+            "https://www.tiktok.com/@scout2015/video/6718335390845095173",
             "https://vm.tiktok.com/shortlink/",
             "https://instagram.com/stories/user/123/",
             "https://vimeo.com/76979871",
@@ -87,7 +85,6 @@ class TestEmbedParsers(SimpleTestCase):
 class TestMarkdownEmbeds(SimpleTestCase):
     player_urls = (
         ("https://youtube.com/watch?v=qW9Drpr9bgI&t=22s", "www.youtube.com"),
-        ("https://www.tiktok.com/@scout2015/video/6718335390845095173", "www.tiktok.com"),
         ("https://soundcloud.com/artist/track", "w.soundcloud.com"),
         ("https://soundcloud.com/artist/sets/playlist", "w.soundcloud.com"),
         ("https://open.spotify.com/track/0Lr4kGOYn9l83EjuK6cZFQ", "open.spotify.com"),
@@ -159,23 +156,12 @@ class TestMarkdownEmbeds(SimpleTestCase):
                         document.iframe["src"], f"https://open.spotify.com/embed/{kind}/0Lr4kGOYn9l83EjuK6cZFQ",
                     )
 
-    def test_social_player_parameters_do_not_forward_tracking_or_enable_autoplay(self):
-        cases = (
-            ("https://soundcloud.com/artist/track", "auto_play", "false"),
-            ("https://www.tiktok.com/@scout2015/video/6718335390845095173", "autoplay", "0"),
-        )
-
-        for url, autoplay, disabled in cases:
-            with self.subTest(url=url):
-                source = f"{url}?{autoplay}=1&redirect=https://evil.example"
-                document = BeautifulSoup(markdown_text(source), "html.parser")
-                self.assertIsNotNone(document.iframe)
-                params = parse_qs(urlsplit(document.iframe["src"]).query)
-                self.assertEqual(params[autoplay], [disabled])
-                self.assertNotIn("evil.example", document.iframe["src"])
-
-                if "soundcloud" in url:
-                    self.assertEqual(params["url"], [url])
+    def test_soundcloud_does_not_forward_tracking_or_enable_autoplay(self):
+        url = "https://soundcloud.com/artist/track"
+        source = f"{url}?auto_play=1&redirect=https://evil.example"
+        document = BeautifulSoup(markdown_text(source), "html.parser")
+        params = parse_qs(urlsplit(document.iframe["src"]).query)
+        self.assertEqual(params, {"auto_play": ["false"], "url": [url]})
 
     def test_images_and_uploaded_videos_keep_their_urls(self):
         for extension, tag in (
@@ -208,13 +194,13 @@ class TestMarkdownEmbeds(SimpleTestCase):
         for url in (
             "https://vimeo.com/76979871",
             "https://instagram.com/stories/user/123/",
+            "https://www.tiktok.com/@scout2015/video/6718335390845095173",
             "https://vm.tiktok.com/shortlink/",
             "https://on.soundcloud.com/shortlink",
             "https://soundcloud.com/artist",
             "https://youtube.com/watch?v=invalid",
             "https://youtube.com.evil.example/watch?v=qW9Drpr9bgI",
             "https://youtube.com@evil.example/watch?v=qW9Drpr9bgI",
-            "https://tiktok.com.evil.example/@user/video/123",
             "https://soundcloud.com.evil.example/artist/track",
             "https://open.spotify.com/track/invalid",
             "https://example.com/photo.jpg.html",
@@ -277,3 +263,10 @@ class TestMarkdownEmbeds(SimpleTestCase):
                 markdown = BeautifulSoup(markdown_text(url), "html.parser")
                 self.assertIsNotNone(document.iframe)
                 self.assertEqual(document.iframe["src"], markdown.iframe["src"])
+
+    def test_tiktok_link_post_keeps_original_url(self):
+        url = "https://www.tiktok.com/@scout2015/video/6718335390845095173"
+        post = SimpleNamespace(url=url, title="Post", metadata={})
+        document = BeautifulSoup(link_summary(post), "html.parser")
+        self.assertIsNone(document.iframe)
+        self.assertEqual(document.a["href"], url)

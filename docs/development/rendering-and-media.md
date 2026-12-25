@@ -10,6 +10,10 @@ Keep shared post and comment styles in `frontend/static/css/components/markdown.
 
 Both [RSS feeds](../../posts/rss.py) use `markdown_email` for public posts so readers receive inline images and links without browser-only embeds. Limit previews to 5,000 text characters without breaking HTML tags.
 
+## Embedded players
+
+Link summaries and Markdown share `templates/posts/embeds/iframe.html`. Leave TikTok URLs as ordinary links. Keep YouTube Shorts at 9:16. Outside columns on desktop, cap their height at 120% of the content width and 80% of the viewport. Keep SoundCloud tracks compact and preserve the taller player for playlists and Spotify.
+
 ## Markdown spoilers
 
 Use Mistune’s spoiler plugin. Prefix every line of a block with `>!`, including blank lines. On the site, only a first-line `>! # Title` sets the plain-text summary. Otherwise use “Спойлер”. Use `>!text!<` inside a paragraph. Reveal inline spoilers once on click, Enter or Space. Hover and focus alone keep them hidden. Only Club HTML hides the content. Other formats render the body normally. Spoilers do not affect image selection.

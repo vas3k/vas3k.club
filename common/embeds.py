@@ -156,14 +156,6 @@ def parse_social_url(value):
         return None
 
     host = url.hostname.removeprefix("www.")
-    path = url.path.strip("/").split("/")
-
-    if host == "tiktok.com" and len(path) == 3 and path[0].startswith("@") and path[1] == "video":
-        if re.fullmatch(r"[0-9]{1,25}", path[2]):
-            return {
-                "embed_url": f"https://www.tiktok.com/player/v1/{path[2]}?autoplay=0",
-                "title": "TikTok", "layout": "vertical",
-            }
 
     if host == "soundcloud.com" and re.fullmatch(r"/[A-Za-z0-9_-]+/(?:sets/)?[A-Za-z0-9_-]+/?", url.path):
         params = urlencode({"url": f"https://soundcloud.com{url.path}", "auto_play": "false"})
@@ -173,6 +165,7 @@ def parse_social_url(value):
         }
 
     if host == "open.spotify.com":
+        path = url.path.strip("/").split("/")
         if path[0].startswith("intl-"):
             path = path[1:]
 

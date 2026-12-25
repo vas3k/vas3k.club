@@ -93,6 +93,16 @@
         transform: scale(1);
     }
 
+    .CodeMirror .editor-column-image span[data-img-src]::after {
+        display: none;
+    }
+
+    .CodeMirror .text-columns img {
+        display: block;
+        width: 100%;
+        border-radius: 8px;
+    }
+
     .CodeMirror span[data-img-src] {
         --width: 100% !important;
     }

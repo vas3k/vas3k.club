@@ -292,13 +292,24 @@
     }
 
     .social-embed-vertical {
-        max-width: 500px;
+        width: min(100%, 500px);
         aspect-ratio: 9 / 16;
     }
 
     .social-embed-audio {
         height: 352px;
         aspect-ratio: auto;
+    }
+
+    .social-embed-audio:has(> iframe[src^="https://w.soundcloud.com/"]:not([src*="%2Fsets%2F"])) {
+        height: 166px;
+    }
+
+    @media only screen and (min-width: 800px) {
+        .social-embed-vertical:not(.text-columns *) {
+            /* At 9:16, cap height at 120% of the text width and 80% of the viewport. */
+            width: min(500px, 67.5%, 45vh);
+        }
     }
 
     @media only screen and (max-width: 570px) {

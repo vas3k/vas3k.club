@@ -9,6 +9,12 @@ export function createMarkdownEditor(element, options) {
         element,
         autoDownloadFontAwesome: false,
         previewImagesInEditor: true,
+        imagesPreviewHandler(src) {
+            // EasyMDE 2.21 treats a pending image's empty cache entry as a loaded preview.
+            const cache = window.EMDEimagesCache;
+            if (cache?.[src] && !cache[src].url) delete cache[src];
+            return src;
+        },
         spellChecker: false,
         forceSync: true,
         status: false,
@@ -38,7 +44,88 @@ export function createMarkdownEditor(element, options) {
         "Shift-Tab": (cm) => indentMarkdownBlock(cm, true),
     });
 
+    previewImageColumns(editor.codemirror);
     return editor;
+}
+
+function previewImageColumns(cm) {
+    const previews = new Map();
+    let hidden = new Set();
+    const update = () => cm.operation(() => {
+        const keep = new Set();
+        const grouped = new Set();
+        let columns = 0;
+        let images = [];
+
+        cm.eachLine((line) => {
+            if (!columns && !line.text.includes("{{")) return;
+            const text = line.text.trim();
+            if (text === "{{" || text === "{{{") {
+                columns = text.length;
+                images = [];
+                return;
+            }
+            if (!columns || !text) return;
+
+            if (text !== "}".repeat(columns)) {
+                const match = text.match(/^!\[([^\]]*)\]\((https?:\/\/[^\s?#]+\.(?:jpe?g|png|gif|webp|svg)(?:[?#]\S*)?)\)$/i);
+                if (match) images.push({ line, alt: match[1], src: match[2] });
+                else columns = 0;
+                return;
+            }
+
+            const count = columns;
+            columns = 0;
+            if (!images.length) return;
+            const first = images[0].line;
+            const pos = { line: cm.getLineNumber(first), ch: first.text.indexOf("!") + 1 };
+            const token = cm.getTokenAt(pos);
+            if (!token.type?.includes("image-marker")) return;
+
+            for (const image of images) grouped.add(image.line);
+            // CodeMirror highlights Markdown examples inside fenced code as Markdown too.
+            if (token.state.base?.fencedEndRE) return;
+
+            keep.add(line);
+            const key = JSON.stringify([count, ...images.map(image => image.line.text)]);
+            const current = previews.get(line);
+            if (current?.key === key) return;
+
+            current?.widget.clear();
+            const grid = document.createElement("div");
+            grid.className = `text-columns text-columns-${count}`;
+            const widget = cm.addLineWidget(line, grid);
+            for (const { src, alt } of images) {
+                const img = document.createElement("img");
+                img.alt = alt;
+                img.draggable = false;
+                img.onload = img.onerror = () => {
+                    if (grid.isConnected) widget.changed();
+                };
+                img.src = src;
+                grid.appendChild(document.createElement("div")).append(img);
+            }
+
+            previews.set(line, { key, widget });
+        });
+
+        for (const line of hidden) {
+            if (!grouped.has(line) && cm.getLineNumber(line) != null) cm.removeLineClass(line, "wrap", "editor-column-image");
+        }
+        for (const line of grouped) {
+            if (!hidden.has(line)) cm.addLineClass(line, "wrap", "editor-column-image");
+        }
+        hidden = grouped;
+
+        for (const [line, preview] of previews) {
+            if (keep.has(line)) continue;
+            preview.widget.clear();
+            previews.delete(line);
+        }
+    });
+
+    cm.on("changes", update);
+    update();
 }
 
 function markdownBlock(cm, line) {
