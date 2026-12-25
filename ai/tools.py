@@ -18,6 +18,7 @@ from ai.config import (
 from comments.models import Comment
 from posts.models.post import Post
 from rooms.models import Room
+from search.helpers import user_name_match
 from search.models import SearchIndex
 from search.views import ALLOWED_ORDERING
 from users.models.user import User
@@ -82,20 +83,15 @@ def ai_search_results(query):
     visible_post = Q(post__visibility=Post.VISIBILITY_EVERYWHERE, post__deleted_at__isnull=True)
     posts = Q(type=SearchIndex.TYPE_POST) & visible_post
     comments = Q(type=SearchIndex.TYPE_COMMENT, comment__is_deleted=False, comment__is_visible=True) & visible_post
-    users = Q(
-        type=SearchIndex.TYPE_USER,
-        user__deleted_at__isnull=True,
-        user__moderation_status=User.MODERATION_STATUS_APPROVED,
-    ) & ~Q(user__profile_publicity_level=User.PUBLICITY_LEVEL_PRIVATE)
     private_author = Q(post__author__profile_publicity_level=User.PUBLICITY_LEVEL_PRIVATE)
     private_author |= Q(post__author__deleted_at__isnull=False)
-    return SearchIndex.search(query).filter(posts | comments | users).exclude(
+    return SearchIndex.search(query, match_names=False).filter(posts | comments).exclude(
         Q(post__type=Post.TYPE_INTRO) & private_author
     )
 
 
 def generic_search(query, limit=5):
-    search_results = ai_search_results(query).exclude(type=SearchIndex.TYPE_USER) \
+    search_results = ai_search_results(query) \
         .select_related("post__room", "post__author",
                         "comment__post__room", "comment__post__author", "comment__author", "comment__reply_to") \
         .order_by("-rank")[:max(1, min(limit, 30))]
@@ -179,8 +175,9 @@ def search_users(query, order_by="-rank", limit=7):
         vector += SearchVector("bio", "company", "position", "city", "country", config="russian")
         search_query = SearchQuery(query, config="simple", search_type="websearch")
         search_query |= SearchQuery(query, config="russian", search_type="websearch")
-        users = users.annotate(profile_index=vector, rank=SearchRank(vector, search_query)).filter(
-            Q(profile_index=search_query) | Q(slug__iexact=query) | Q(full_name__icontains=query)
+        matches, rank = user_name_match(query)
+        users = users.annotate(profile_index=vector, rank=SearchRank(vector, search_query) + rank).filter(
+            Q(profile_index=search_query) | matches
         )
     else:
         users = users.annotate(rank=Value(0.0, output_field=FloatField()))

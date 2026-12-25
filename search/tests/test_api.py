@@ -5,6 +5,7 @@ from posts.models.post import Post
 from search.api import MIN_PREFIX_LENGTH, MAX_PREFIX_LENGTH
 from search.models import SearchIndex
 from tags.models import Tag
+from users.models.friends import Friend
 from debug.utils_for_tests import create_approved_user, login
 
 
@@ -39,6 +40,93 @@ class TestSearchApiUsers(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["users"], [])
+
+    def test_autocomplete_ranks_names_and_handles_without_a_search_index(self):
+        create_approved_user("kateri", full_name="Kate")
+        create_approved_user("writer", full_name="Katerina Ivanova")
+        create_approved_user("reader", full_name="Ekaterina Petrova")
+        create_approved_user("other", full_name="Someone Else", bio="kateri")
+        create_approved_user("pending", full_name="Katerina", moderation_status="on_review")
+
+        response = self.client.get("/search/users.json", {"q": "  KaTeRi  "})
+        users = response.json()["users"]
+        self.assertEqual([user["slug"] for user in users], ["kateri", "writer", "reader"])
+        self.assertEqual(set(users[0]), {"slug", "full_name", "avatar"})
+
+        response = self.client.get("/search/users.json", {"q": "@KATERI"})
+        self.assertEqual(response.json()["users"][0]["slug"], "kateri")
+
+    def test_autocomplete_matches_cyrillic_name_and_surname_prefixes(self):
+        create_approved_user("writer", full_name="Катерина Иванова")
+        create_approved_user("reader", full_name="Екатерина Петрова")
+
+        response = self.client.get("/search/users.json", {"q": "кате"})
+        self.assertEqual([user["slug"] for user in response.json()["users"]], ["writer", "reader"])
+        response = self.client.get("/search/users.json", {"q": "ИВАН"})
+        self.assertEqual([user["slug"] for user in response.json()["users"]], ["writer"])
+
+    def test_transliterated_prefixes_prefer_friends_but_not_over_exact_slugs(self):
+        create_approved_user("ek", full_name="Someone")
+        create_approved_user("anna", full_name="Ekaterina")
+        friend = create_approved_user("zoe", full_name="Екатерина")
+        Friend.add_friend(self.viewer, friend)
+        create_approved_user("nick", full_name="Алексей")
+
+        for query in ("Ек", "eK"):
+            response = self.client.get("/search/users.json", {"q": query})
+            self.assertEqual([user["slug"] for user in response.json()["users"]], ["ek", "zoe", "anna", "nick"])
+
+    def test_keyboard_layout_both_ways_and_literal_match_first(self):
+        create_approved_user("cfif", full_name="Someone")
+        create_approved_user("writer", full_name="Саша Петров")
+        create_approved_user("reader", full_name="Alexander")
+        create_approved_user("other", full_name="Женя")
+
+        for query, expected in (
+            ("CfIf", ["cfif", "writer", "reader"]),
+            ("фдучфтвук", ["reader", "writer"]),
+            (";tyz", ["other"]),
+        ):
+            users = self.client.get("/search/users.json", {"q": query}).json()["users"]
+            self.assertEqual([user["slug"] for user in users], expected)
+
+    def test_aliases_only_expand_complete_names_and_preserve_direct_matches(self):
+        create_approved_user("writer", full_name="Саша Петров")
+        create_approved_user("reader", full_name="Alexander Smith")
+        create_approved_user("other", full_name="Алексей")
+        create_approved_user("unrelated", full_name="Александрович")
+
+        for query in ("Саша", "SASHA"):
+            users = self.client.get("/search/users.json", {"q": query}).json()["users"]
+            self.assertEqual([user["slug"] for user in users], ["writer", "reader"])
+
+        users = self.client.get("/search/users.json", {"q": "Саш"}).json()["users"]
+        self.assertEqual([user["slug"] for user in users], ["writer"])
+
+    def test_directory_and_global_search_expand_common_names(self):
+        SearchIndex.update_user_index(create_approved_user("writer", full_name="Екатерина Петрова"))
+
+        for query in ("Катя", "Katya", "rfnz"):
+            people = self.client.get("/people/", {"query": query}).context["users_paginated"]
+            self.assertEqual([user.slug for user in people], ["writer"])
+            hits = self.client.get("/search/", {"q": query}).context["results"]
+            self.assertEqual([hit.user.slug for hit in hits], ["writer"])
+
+    def test_directory_and_global_search_match_names_in_both_scripts(self):
+        for slug, name in (("writer", "Женя"), ("reader", "Zhenya")):
+            SearchIndex.update_user_index(create_approved_user(slug, full_name=name))
+
+        for query in ("ZhEn", "жЕн"):
+            people = self.client.get("/people/", {"query": query}).context["users_paginated"]
+            self.assertCountEqual([user.slug for user in people], ["writer", "reader"])
+            hits = self.client.get("/search/", {"q": query}).context["results"]
+            self.assertCountEqual([hit.user.slug for hit in hits], ["writer", "reader"])
+
+    def test_quoted_directory_search_still_uses_full_text(self):
+        SearchIndex.update_user_index(create_approved_user("writer", full_name="Иван Петров"))
+        SearchIndex.update_user_index(create_approved_user("reader", full_name="Ivan Petrov"))
+        people = self.client.get("/people/", {"query": '"Иван Петров"'}).context["users_paginated"]
+        self.assertEqual([user.slug for user in people], ["writer"])
 
     def test_users_endpoint_rejects_post(self):
         response = self.client.post("/search/users.json", data={"prefix": "abc"})

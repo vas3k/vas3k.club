@@ -11,6 +11,8 @@ from common.models import group_by
 from common.pagination import paginate
 from map.models import MapMessages
 from rooms.models import Room
+from search.helpers import user_name_match
+from search.models import SearchIndex
 from tags.models import Tag
 from users.models.user import User
 
@@ -25,7 +27,11 @@ def people(request):
     if query:
         simple = SearchQuery(query, config="simple", search_type="websearch")
         russian = SearchQuery(query, config="russian", search_type="websearch")
-        users = users.filter(index__index=(simple | russian))
+        matches, rank = user_name_match(query)
+        profiles = SearchIndex.objects.filter(type=SearchIndex.TYPE_USER, index=simple | russian)
+        users = users.filter(Q(id__in=profiles.values("user_id")) | matches).annotate(
+            name_rank=rank
+        ).order_by("-name_rank", "-created_at")
 
     tags = request.GET.getlist("tags")
     if tags:

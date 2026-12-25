@@ -1,13 +1,16 @@
 from django.conf import settings
+from django.db.models import Exists, OuterRef
 from django.views.decorators.http import require_http_methods
 
 from authn.decorators.api import api
 from club.exceptions import ApiBadRequest
 from common.pagination import paginate
 from posts.models.post import Post
+from search.helpers import user_name_match
 from search.models import SearchIndex
 from search.views import ALLOWED_ORDERING, ALLOWED_TYPES
 from tags.models import Tag
+from users.models.friends import Friend
 from users.models.user import User
 
 MIN_PREFIX_LENGTH = 3
@@ -22,15 +25,17 @@ def api_search(request, content_type=None):
     if not query:
         raise ApiBadRequest(title="Пустой запрос", message="Передайте параметр q")
 
-    results = SearchIndex.search(query).select_related(
+    content_type = content_type or request.GET.get("type")
+
+    if content_type not in ALLOWED_TYPES:
+        content_type = None
+
+    results = SearchIndex.search(query, match_names=content_type in (None, SearchIndex.TYPE_USER)).select_related(
         "post__author", "comment__author", "comment__post", "user"
     )
 
-    content_type = content_type or request.GET.get("type")
-    if content_type in ALLOWED_TYPES:
+    if content_type:
         results = results.filter(type=content_type)
-    else:
-        content_type = None
 
     # hack: exclude intros from posts page
     if content_type == SearchIndex.TYPE_POST:
@@ -78,30 +83,25 @@ def api_search(request, content_type=None):
 @require_http_methods(["GET"])
 def api_search_users(request):
     prefix = request.GET.get("prefix", "")
-    query = request.GET.get("q", "")
-    users = []
+    query = request.GET.get("q", "").strip().removeprefix("@").strip()
+    users = User.registered_members()
 
-    if prefix:
-        if MIN_PREFIX_LENGTH <= len(prefix) < MAX_PREFIX_LENGTH:
-            users = User.registered_members()\
-                .filter(slug__istartswith=prefix)\
-                .order_by("-last_activity_at")[:MAX_RESULTS]
-    elif query:
-        users = [
-            result.user for result in (
-                SearchIndex.search(query)
-                .filter(type=SearchIndex.TYPE_USER)
-                .order_by("-user__last_activity_at")
-            ) if result.user
-        ][:MAX_RESULTS]
+    if prefix and MIN_PREFIX_LENGTH <= len(prefix) < MAX_PREFIX_LENGTH:
+        users = users.filter(slug__istartswith=prefix).order_by("-last_activity_at")
+    elif not prefix and 2 <= len(query) <= 128:
+        matches, rank = user_name_match(query)
+        friend = Friend.user_friends(request.me).filter(user_to_id=OuterRef("id"))
+        users = users.filter(matches, deleted_at__isnull=True).order_by(
+            rank.desc(), Exists(friend).desc(), "-last_activity_at", "slug"
+        )
+    else:
+        return {"users": []}
 
-    return {
-        "users": [{
-            "slug": user.slug,
-            "full_name": user.full_name,
-            "avatar": user.get_avatar(),
-        } for user in users],
-    }
+    results = list(users.values("slug", "full_name", "avatar")[:MAX_RESULTS])
+    for user in results:
+        user["avatar"] = user["avatar"] or settings.DEFAULT_AVATAR
+
+    return {"users": results}
 
 
 @api(require_auth=True)

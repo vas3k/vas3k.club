@@ -721,9 +721,11 @@
 }
 
 .mention-autocomplete-hint {
-    position: absolute;
+    position: fixed;
+    z-index: 1000;
+    max-width: min(268px, 100vw - 24px);
     min-width: 100px;
-    max-height: min(50vh, 22rem);
+    max-height: min(50vh, 22rem, var(--available-height));
     overflow-x: hidden;
     overflow-y: auto;
     box-shadow: 0 0 4px 2px rgb(9 30 66 / 8%);
@@ -736,9 +738,6 @@
         background: var(--input-bg-color);
         font-weight: 400;
         padding: 5px 8px;
-    }
-
-    .mention-autocomplete-hint__option-row {
         display: flex;
         align-items: center;
         gap: 0.45rem;

@@ -1,4 +1,5 @@
 import EasyMDE from "easymde";
+import { attachMentions } from "./mentions";
 import { attachUploads } from "../vendor/inline-attachment";
 import { findParentForm, isCommunicationForm, isMobile } from "./utils";
 
@@ -261,7 +262,14 @@ export function createFullMarkdownEditor(element) {
         ],
     });
 
-    attachUploads(element, fileInputEl, editor.codemirror);
+    const detachUploads = attachUploads(element, fileInputEl, editor.codemirror);
+    const detachMentions = isPost && attachMentions(element, editor.codemirror);
+    const cleanup = editor.cleanup.bind(editor);
+    editor.cleanup = () => {
+        if (detachMentions) detachMentions();
+        detachUploads();
+        cleanup();
+    };
 
     // The browser can restore the textarea after CodeMirror initializes on back navigation.
     setTimeout(() => {

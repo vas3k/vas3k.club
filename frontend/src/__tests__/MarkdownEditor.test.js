@@ -37,6 +37,36 @@ function openPost() {
     return editor.codemirror;
 }
 
+it.each([false, true])("completes a post mention at the cursor (mobile %s)", async (mobile) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: mobile }));
+    fetch.mockResolvedValueOnce(Response.json({ users: [{ slug: "kate", full_name: "Екатерина" }] }));
+    const cm = openPost();
+    cm.setValue("Привет мир");
+    cm.setCursor(0, 7);
+    cm.replaceSelection("@Ек");
+    const option = await vi.waitFor(() => {
+        const item = document.querySelector(".mention-autocomplete-hint__option");
+        expect(item?.textContent).toBe("Екатерина @kate");
+        return item;
+    });
+    expect(fetch).toHaveBeenCalledWith("/search/users.json?q=" + encodeURIComponent("Ек"), expect.anything());
+    if (mobile) option.click();
+    else cm.getInputField().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(cm.getValue()).toBe("Привет @kate мир");
+    expect(editor.element.value).toBe(cm.getValue());
+    expect(cm.getCursor().ch).toBe(13);
+    expect(document.querySelector(".mention-autocomplete-hint")).toBeNull();
+});
+
+it("dismisses post suggestions when moving away from a mention", async () => {
+    fetch.mockResolvedValueOnce(Response.json({ users: [{ slug: "kate", full_name: "Kate" }] }));
+    const cm = openPost();
+    cm.replaceSelection("@ka");
+    await vi.waitFor(() => expect(document.querySelector(".mention-autocomplete-hint")).not.toBeNull());
+    cm.setCursor(0, 0);
+    expect(document.querySelector(".mention-autocomplete-hint")).toBeNull();
+});
+
 it("drops a photo at the pointer and keeps subsequent edits and cursor movement", async () => {
     const cm = openPost();
     cm.setValue("first\nsecond");
@@ -310,6 +340,37 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         expect(input.value).toBe("@alice ");
         reply("a");
         expect(reply("b").value).toBe("@alice ");
+    });
+
+    it("keeps local name prefixes and merges matching members without duplicates", async () => {
+        document.body.insertAdjacentHTML(
+            "beforeend",
+            '<a class="comment-header-author-name" data-author-slug="kat">Katerina</a>' +
+            '<a class="comment-header-author-name" data-author-slug="kay">Kay</a>',
+        );
+        const input = reply("b");
+        const cm = document.querySelector(".CodeMirror")?.CodeMirror;
+        fetch.mockResolvedValueOnce(Response.json({ users: [
+            { slug: "ka", full_name: "Kate" },
+            { slug: "kat", full_name: "Katerina" },
+        ] }));
+        act(() => {
+            if (cm) cm.replaceSelection("@Ka");
+            else {
+                input.value = "@Ka";
+                input.dispatchEvent(new Event("input"));
+            }
+        });
+        const options = () => document.querySelectorAll(".mention-autocomplete-hint__option");
+        expect(options()[0].textContent).toContain("@kat");
+        const target = cm?.getInputField() || input;
+        const press = (key) => act(() => target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+        press("ArrowDown");
+        await act(async () => vi.waitFor(() => expect(fetch).toHaveBeenCalled()));
+        expect(options()).toHaveLength(3);
+        expect(options()[0].textContent).toContain("Kate @ka");
+        press("Enter");
+        expect(input.value).toBe("@kay ");
     });
 
     it("keeps adjacent uploads in insertion order when the second finishes first", async () => {

@@ -10,6 +10,12 @@ PostgreSQL holds canonical posts, comments and users. `SearchIndex` holds search
 
 The website, JSON resources and AI tools apply their own result filters and ordering. Check the caller’s eligibility rules before returning a hit. The search page excludes deleted comments and omits intros from post-only results. Member directory filters are separate from full-text search.
 
+## People search
+
+Use `user_name_match` for names and slugs in autocomplete, the directory, global search and AI member search. Match the original spelling and Russian or Latin transliteration from two characters. Try the opposite Russian or English keyboard layout. Expand complete names from `NAME_GROUPS` only against whole first names and slugs. Rank direct prefixes above these alternatives. Global search reuses matching profile index IDs for the count and page queries. Broad matches stay in SQL. Skip name expansion in post-only and comment-only searches. Preserve full-text matching for other profile fields and leave quoted phrases and explicit author filters alone.
+
+Coauthors and @mentions in posts and comments use `/search/users.json?q=…`. Match approved members directly by name or slug, ignoring case and a leading `@`. Prefer exact matches and prefixes over substrings, then outgoing friends and recent activity. Keep profile text, contacts and email out of suggestions. The separate `prefix` parameter remains slug-only. Comments also suggest participants immediately and merge server results by slug.
+
 ## Write flow and recovery
 
 Use `update_post_index`, `update_comment_index`, `update_user_index` or `update_user_tags` on `SearchIndex` for individual updates. Check both the write and removal paths when changing eligibility. Editing source Markdown requires clearing stored HTML separately. Check linked-post references when editing links.

@@ -1,5 +1,6 @@
 import re
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
@@ -76,6 +77,22 @@ class SearchViewsTests(TestCase):
     def setUp(self):
         self.client = HelperClient(user=self.new_user)
         self.client.authorise()
+
+    def test_content_only_search_skips_name_lookup(self):
+        with patch("search.models.user_name_match") as match:
+            self.search("дом", content_type="post")
+            self.search("дом", content_type="comment")
+            self.search("дом -type:user")
+            self.client.get("/search/posts.json", {"q": "дом"})
+            match.assert_not_called()
+
+    @patch("search.models.MAX_PROFILE_IDS", 1)
+    def test_broad_name_match_keeps_all_results(self):
+        for slug in ("first", "second"):
+            self.create_user(slug=slug, email=f"{slug}@example.com", full_name="Екатерина")
+
+        hits = SearchIndex.search("ekat").filter(type=SearchIndex.TYPE_USER)
+        self.assertCountEqual(hits.values_list("author", flat=True), ["first", "second"])
 
     def test_exact_results_must_be_first(self):
         self.assert_search_results("домен", "купить домен.*?Дом дурачок")

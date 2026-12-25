@@ -6,14 +6,17 @@ from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVectorField, SearchVector, SearchRank, SearchQuery
 from django.core.exceptions import MultipleObjectsReturned
 from django.db import models, IntegrityError
-from django.db.models import F, Value, FloatField
+from django.db.models import Case, F, FloatField, Q, Value, When
 from django.db.models.functions import Coalesce, Ln
 
 from comments.models import Comment
 from posts.models.post import Post
 from users.models.user import User
 from tags.models import UserTag
-from search.helpers import parse_search_query, parse_date_filter_bounds
+from search.helpers import parse_search_query, parse_date_filter_bounds, user_name_match
+
+
+MAX_PROFILE_IDS = 2000
 
 
 class SearchIndex(models.Model):
@@ -68,7 +71,7 @@ class SearchIndex(models.Model):
         ]
 
     @classmethod
-    def search(cls, query):
+    def search(cls, query, *, match_names=True):
         parsed = parse_search_query(query)
         normalized_query = parsed["query"]
         has_quoted_phrase = '"' in normalized_query
@@ -104,25 +107,36 @@ class SearchIndex(models.Model):
         if not normalized_query:
             return result.annotate(rank=Value(1.0, output_field=FloatField()))
 
-        sq_simple = SearchQuery(normalized_query, config="simple", search_type="websearch")
-        if has_quoted_phrase:
-            return result\
-                .annotate(
-                    text_rank=SearchRank(F("index"), sq_simple),
-                    popularity_rank=Coalesce(Ln(F("upvotes") + Value(1.0)), Value(0.0)),
-                )\
-                .annotate(rank=F("text_rank") + F("popularity_rank") * Value(0.05))\
-                .filter(index=sq_simple, text_rank__gt=0)
+        simple = SearchQuery(normalized_query, config="simple", search_type="websearch")
+        text_query = simple
+        text_rank = SearchRank(F("index"), simple)
 
-        sq_stemmed = SearchQuery(normalized_query, config="russian", search_type="websearch")
+        if not has_quoted_phrase:
+            russian = SearchQuery(normalized_query, config="russian", search_type="websearch")
+            text_query |= russian
+            text_rank = text_rank * 2 + SearchRank(F("index"), russian)
 
-        return result\
-            .annotate(
-                text_rank=SearchRank(F("index"), sq_simple) * 2 + SearchRank(F("index"), sq_stemmed),
-                popularity_rank=Coalesce(Ln(F("upvotes") + Value(1.0)), Value(0.0)),
-            )\
-            .annotate(rank=F("text_rank") + F("popularity_rank") * Value(0.05))\
-            .filter(index=sq_simple | sq_stemmed, text_rank__gt=0)
+        matches = Q(index=text_query, text_rank__gt=0)
+        rank = F("text_rank") + F("popularity_rank") * 0.05
+
+        allows_users = parsed["type"] in (None, cls.TYPE_USER) and parsed["-type"] != cls.TYPE_USER
+
+        if match_names and allows_users and not has_quoted_phrase:
+            names, name_rank = user_name_match(normalized_query, name="title", slug="author")
+            profiles = Q(type=cls.TYPE_USER) & names
+            result = result.exclude(type=cls.TYPE_USER, user_id__isnull=True)
+
+            # Reuse matches for count and page. For broad queries keep the filter in SQL instead of a huge IN list.
+            ids = list(result.filter(profiles).order_by().values_list("id", flat=True)[:MAX_PROFILE_IDS])
+
+            if ids:
+                matches |= Q(id__in=ids) if len(ids) < MAX_PROFILE_IDS else profiles
+                rank += Case(When(type=cls.TYPE_USER, then=name_rank), default=0.0)
+
+        return result.annotate(
+            text_rank=text_rank,
+            popularity_rank=Coalesce(Ln(F("upvotes") + Value(1.0)), Value(0.0)),
+        ).filter(matches).annotate(rank=rank)
 
     @classmethod
     def update_comment_index(cls, comment):

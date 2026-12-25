@@ -15,17 +15,17 @@ def search(request):
     if not query:
         return redirect("index")
 
-    # fetch query results
-    results = SearchIndex\
-        .search(query)\
-        .select_related("post__author", "comment__author", "comment__post", "user")
-
-    # filter them by type
     content_type = request.GET.get("type")
-    if content_type in ALLOWED_TYPES:
-        results = results.filter(type=content_type)
-    else:
+
+    if content_type not in ALLOWED_TYPES:
         content_type = None
+
+    results = SearchIndex.search(query, match_names=content_type in (None, SearchIndex.TYPE_USER)).select_related(
+        "post__author", "comment__author", "comment__post", "user"
+    )
+
+    if content_type:
+        results = results.filter(type=content_type)
 
     # hack: exclude intros from posts page
     if content_type == "post":

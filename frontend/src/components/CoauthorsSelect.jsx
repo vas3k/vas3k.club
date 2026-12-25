@@ -17,16 +17,17 @@ export default function CoauthorsSelect({ id, searchUrl, initialUsers = [], init
     const [options, setOptions] = useState([]);
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+    const search = query.trim().replace(/^@/, "").trim();
 
     useEffect(() => {
         let disposed = false;
         setOptions([]);
         setError("");
-        setLoading(query.trim().length >= 3);
-        if (query.trim().length < 3) return;
+        setLoading(search.length >= 2);
+        if (search.length < 2) return;
         const timer = setTimeout(async () => {
             try {
-                const data = await ClubApi.get(`${searchUrl}${encodeURIComponent(query.trim())}`);
+                const data = await ClubApi.get(`${searchUrl}${encodeURIComponent(search)}`);
                 if (!disposed) setOptions(data.users || []);
             } catch (failure) {
                 if (!disposed) setError(failure.message);
@@ -38,7 +39,7 @@ export default function CoauthorsSelect({ id, searchUrl, initialUsers = [], init
             disposed = true;
             clearTimeout(timer);
         };
-    }, [query, searchUrl]);
+    }, [search, searchUrl]);
 
     const items = options
         .filter((user) => user.slug !== excludeSlug && !selected.some((item) => item.slug === user.slug))
@@ -61,8 +62,8 @@ export default function CoauthorsSelect({ id, searchUrl, initialUsers = [], init
             hint={
                 selected.length >= 10
                     ? "Можно добавить не больше 10 соавторов"
-                    : query.length < 3
-                      ? "Введите минимум 3 символа для поиска"
+                    : search.length < 2
+                      ? "Введите минимум 2 символа для поиска"
                       : ""
             }
             error={error}
