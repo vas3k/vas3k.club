@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 import logging
 from typing import Optional
 
@@ -43,8 +44,17 @@ async def get_club_user(update: Update):
     return user
 
 
+def get_rich_message(message):
+    api_kwargs = getattr(message, "api_kwargs", None)
+
+    if isinstance(api_kwargs, Mapping):
+        return api_kwargs.get("rich_message")
+
+    return None
+
+
 def extract_rich_message_text(rich_message) -> str:
-    if not isinstance(rich_message, dict):
+    if not isinstance(rich_message, Mapping):
         return ""
 
     parts = []
@@ -52,14 +62,14 @@ def extract_rich_message_text(rich_message) -> str:
     def walk(node):
         if isinstance(node, str):
             parts.append(node)
-        elif isinstance(node, dict):
+        elif isinstance(node, Mapping):
             if node.get("type") == "plain" and isinstance(node.get("text"), str):
                 parts.append(node["text"])
             else:
                 for key in ("blocks", "texts", "items", "rows", "cells", "header", "body", "text"):
                     if key in node:
                         walk(node[key])
-        elif isinstance(node, list):
+        elif isinstance(node, (list, tuple)):
             for item in node:
                 walk(item)
 
@@ -68,20 +78,20 @@ def extract_rich_message_text(rich_message) -> str:
 
 
 def extract_rich_message_urls(rich_message) -> list[str]:
-    if not isinstance(rich_message, dict):
+    if not isinstance(rich_message, Mapping):
         return []
 
     urls = []
 
     def walk(node):
-        if isinstance(node, dict):
+        if isinstance(node, Mapping):
             if node.get("type") == "url" and isinstance(node.get("url"), str):
                 urls.append(node["url"])
 
             for value in node.values():
-                if isinstance(value, (dict, list)):
+                if isinstance(value, (Mapping, list, tuple)):
                     walk(value)
-        elif isinstance(node, list):
+        elif isinstance(node, (list, tuple)):
             for item in node:
                 walk(item)
 
@@ -95,9 +105,7 @@ async def get_club_comment(update: Update) -> Optional[Comment]:
     url_entities = [
         entity.url for entity in entities if entity.type == "text_link"
     ]
-    api_kwargs = getattr(reply_message, "api_kwargs", None)
-    if isinstance(api_kwargs, dict):
-        url_entities.extend(extract_rich_message_urls(api_kwargs.get("rich_message")))
+    url_entities.extend(extract_rich_message_urls(get_rich_message(reply_message)))
 
     for url_entity in url_entities:
         match = COMMENT_URL_RE.match(url_entity)
@@ -123,9 +131,7 @@ async def get_club_post(update: Update) -> Optional[Post]:
     url_entities = [
         entity.url for entity in entities if entity.type == "text_link"
     ]
-    api_kwargs = getattr(reply_message, "api_kwargs", None)
-    if isinstance(api_kwargs, dict):
-        url_entities.extend(extract_rich_message_urls(api_kwargs.get("rich_message")))
+    url_entities.extend(extract_rich_message_urls(get_rich_message(reply_message)))
 
     for url_entity in url_entities:
         match = POST_URL_RE.match(url_entity)
