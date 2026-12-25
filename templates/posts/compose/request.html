@@ -41,7 +41,7 @@
                     <label for="{{ form.text.id_for_label }}" class="form-label">{{ form.text.label }}</label>
                     {{ form.text }}
                     {% if form.text.errors %}<span class="compose-form-errors">{{ form.text.errors }}</span>{% endif %}
-                    <span class="form-row-help form-row-help-wide">Можно использовать <a href="https://doka.guide/tools/markdown/" target="_blank">Markdown</a></span>
+                    <span class="form-row-help form-row-help-wide">Можно использовать <a href="{{ settings.MARKDOWN_GUIDE_URL }}" target="_blank">Markdown</a></span>
                 </div>
 
                 <div class="post-publicity-preferences">

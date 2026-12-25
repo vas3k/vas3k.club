@@ -30,7 +30,7 @@
                     {{ form.text }}
                     {% if form.text.errors %}<span class="compose-form-errors">{{ form.text.errors }}</span>{% endif %}
                     <span class="form-row-help form-row-help-wide">
-                        Можно использовать <a href="https://doka.guide/tools/markdown/" target="_blank">Markdown</a>.
+                        Можно использовать <a href="{{ settings.MARKDOWN_GUIDE_URL }}" target="_blank">Markdown</a>.
                         Для загрузки картинок просто перетащите их в редактор.
                     </span>
                 </div>
