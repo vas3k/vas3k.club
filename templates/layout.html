@@ -40,7 +40,7 @@
     {% include "common/css.html" %}
     {% block css %}{% endblock %}
 </head>
-<body>
+<body{% if request.me.is_active_member %} data-users-url="{% url 'api_users' %}"{% endif %}>
 
 {% block body %}
     <main id="app">

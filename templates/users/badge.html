@@ -40,7 +40,7 @@
 
             {% if not hide_bio and user.bio %}
                 <div class="profile-user-bio markdown-text">
-                    {{ user.bio | markdown }}
+                    {{ user.bio | markdown_without_mentions }}
                 </div>
             {% endif %}
         </div>

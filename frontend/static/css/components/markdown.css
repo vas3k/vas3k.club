@@ -48,6 +48,42 @@
     text-decoration-thickness: 0.16em;
 }
 
+.text-body a.user-mention {
+    font: 700 1.06em/1 var(--sans-font);
+    text-decoration: none;
+}
+
+    .text-body a.user-mention:not(:has(img)) {
+        font-weight: 500;
+    }
+
+    .user-mention-prefix {
+        margin-right: 1px;
+    }
+
+    .user-mention > span {
+        white-space: nowrap;
+    }
+
+    .user-mention img {
+        width: 1.415em;
+        height: 1.415em;
+        margin: -0.25em 0.2em -0.25em 0;
+        vertical-align: -0.15em;
+        object-fit: cover;
+        border-radius: 50%;
+    }
+
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+        .user-mention img {
+            transition: transform 150ms ease-out;
+        }
+
+        .user-mention:hover img {
+            transform: scale(1.15);
+        }
+    }
+
 .text-body a[target="_blank"] {
     text-decoration: underline;
 }

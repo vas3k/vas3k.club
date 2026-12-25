@@ -14,7 +14,9 @@ The website, JSON resources and AI tools apply their own result filters and orde
 
 Use `user_name_match` for names and slugs in autocomplete, the directory, global search and AI member search. Match the original spelling and Russian or Latin transliteration from two characters. Try the opposite Russian or English keyboard layout. Expand complete names from `NAME_GROUPS` only against whole first names and slugs. Rank direct prefixes above these alternatives. Global search reuses matching profile index IDs for the count and page queries. Broad matches stay in SQL. Skip name expansion in post-only and comment-only searches. Preserve full-text matching for other profile fields and leave quoted phrases and explicit author filters alone.
 
-Coauthors and @mentions in posts and comments use `/search/users.json?q=…`. Match approved members directly by name or slug, ignoring case and a leading `@`. Prefer exact matches and prefixes over substrings, then outgoing friends and recent activity. Keep profile text, contacts and email out of suggestions. The separate `prefix` parameter remains slug-only. Comments also suggest participants immediately and merge server results by slug.
+For exact profile lookups, POST up to 300 repeated `slugs` form fields to `/users.json`. Omit missing, deleted and unapproved users. Both batch lookup and autocomplete use `User.to_dict(compact=True)` for slug, full name and avatar only.
+
+Coauthor and @mention suggestions in posts and comments use `/search/users.json?q=…`. Match approved members directly by name or slug, ignoring case and a leading `@`. Prefer exact matches and prefixes over substrings, then outgoing friends and recent activity. Keep profile text, contacts and email out of suggestions. The separate `prefix` parameter remains slug-only. Comments also suggest participants immediately and merge server results by slug.
 
 ## Write flow and recovery
 

@@ -1,5 +1,6 @@
 import Lightense from "lightense-images";
 
+import { parseAndRenderMentions } from "./lib/mentions";
 import { isCommunicationForm } from "./lib/utils";
 import { getCollapsedCommentThreadsSet, collapseCommentThread } from "./lib/comments";
 
@@ -10,6 +11,7 @@ const App = {
         this.stylizeExternalLinks();
     },
     async onMount() {
+        this.initializeMentions();
         this.initializeImageZoom();
         this.blockCommunicationFormsResubmit();
         this.restoreCommentThreadsState();
@@ -17,6 +19,10 @@ const App = {
         this.initializePostActions();
 
         await this.initializeMarkdownEditor();
+    },
+    initializeMentions() {
+        const url = document.body.dataset.usersUrl;
+        if (url) parseAndRenderMentions(url);
     },
     initializeFavicon() {
         const svgFavicon = document.querySelector('link[type="image/svg+xml"]');

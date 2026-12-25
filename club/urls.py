@@ -49,7 +49,7 @@ from search.views import search
 from tickets.views import stripe_ticket_sale_webhook
 
 from users.api import api_profile, api_profile_by_telegram_id, api_profile_tags, api_profile_achievements, \
-    api_profile_badges, api_profile_badge, api_friend, toggle_tag, api_wrapped
+    api_profile_badges, api_profile_badge, api_users, api_friend, toggle_tag, api_wrapped
 from users.views.delete_account import request_delete_account, confirm_delete_account
 from users.views.friends import friends
 from users.views.messages import on_review, rejected, banned
@@ -101,6 +101,7 @@ urlpatterns = [
 
     path("user/<slug:user_slug>/", profile, name="profile"),
     path("user/me/wrapped/2026.json", api_wrapped, name="api_wrapped"),
+    path("users.json", api_users, name="api_users"),
     path("user/<slug:user_slug>.json", api_profile, name="api_profile"),
     path("user/by_telegram_id/<slug:telegram_id>.json", api_profile_by_telegram_id, name="api_profile_by_telegram_id"),
     path("user/<slug:user_slug>/tags.json", api_profile_tags, name="api_profile_tags"),

@@ -1,5 +1,64 @@
 import ClubApi from "./api.service";
 
+// Resolve existing @slug links in batches so cached Markdown keeps working without a re-render.
+export async function parseAndRenderMentions(url) {
+    const links = new Map();
+
+    for (const link of document.querySelectorAll('.text-body a[href^="/user/"]')) {
+        const slug = link.textContent.slice(1);
+        if (!link.textContent.startsWith("@") || link.getAttribute("href") !== `/user/${slug}/`) continue;
+        if (!links.has(slug)) links.set(slug, []);
+        links.get(slug).push(link);
+    }
+
+    const slugs = [...links.keys()];
+
+    for (let i = 0; i < slugs.length; i += 300) {
+        const batch = slugs.slice(i, i + 300);
+        const data = await ClubApi.postForm(url, batch.map(slug => ["slugs", slug])).catch(() => null);
+        if (!data) continue;
+
+        for (const user of data.users) {
+            const fullName = user.full_name.trim();
+            if (!fullName) continue;
+
+            for (const link of links.get(user.slug) ?? []) {
+                if (!link.isConnected) continue;
+
+                link.classList.add("user-mention");
+                link.title = "@" + user.slug;
+
+                let startsText = true;
+                for (let node = link; !node.matches(".text-body"); node = node.parentElement) {
+                    if (node.previousElementSibling || node.previousSibling?.textContent.trim()) {
+                        startsText = false;
+                        break;
+                    }
+                }
+
+                if (startsText) {
+                    const prefix = document.createElement("span");
+                    prefix.className = "user-mention-prefix";
+                    prefix.textContent = "@";
+                    link.replaceChildren(prefix, fullName);
+                    continue;
+                }
+
+                const avatar = document.createElement("img");
+                avatar.alt = "";
+                avatar.loading = "lazy";
+                avatar.src = user.avatar;
+
+                const [first, ...rest] = fullName.split(/\s+/);
+                const name = document.createElement("span");
+                name.append(avatar, first);
+                link.replaceChildren(name);
+                if (rest.length) link.append(" " + rest.join(" "));
+            }
+        }
+    }
+}
+
 export function attachMentions(input, cm) {
     const field = cm ? cm.getInputField() : input;
     const menu = document.createElement("div");

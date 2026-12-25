@@ -148,7 +148,10 @@ class User(models.Model, ModelDiffMixin):
         self.updated_at = datetime.utcnow()
         return super().save(*args, **kwargs)
 
-    def to_dict(self, include_private=False):
+    def to_dict(self, include_private=False, *, compact=False):
+        if compact:
+            return {"slug": self.slug, "full_name": self.full_name, "avatar": self.get_avatar()}
+
         return {
             "id": str(self.id),
             "slug": self.slug,

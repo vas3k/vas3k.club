@@ -20,6 +20,28 @@ class TestUserApi(TestCase):
         self.profile_url = reverse("api_profile", args=["me"])
         self.friend_url = reverse("api_friend", args=[self.other.slug])
 
+    def test_batch_users_return_only_public_fields_for_approved_profiles(self):
+        login(self.client, self.owner)
+        User.objects.filter(id=self.other.id).update(deleted_at=datetime.utcnow())
+        pending = create_approved_user("pending", moderation_status=User.MODERATION_STATUS_ON_REVIEW)
+        response = self.client.post(reverse("api_users"), {
+            "slugs": [self.owner.slug, self.owner.slug, self.other.slug, pending.slug, "missing"],
+        })
+        self.assertEqual(response.json(), {"users": [{
+            "slug": self.owner.slug, "full_name": self.owner.full_name, "avatar": self.owner.get_avatar(),
+        }]})
+
+    def test_batch_users_require_auth_and_limit_batch_size(self):
+        url = reverse("api_users")
+        response = self.client.post(url, {"slugs": [self.owner.slug]})
+        self.assertEqual(response.json()["error"]["code"], "api-auth-required")
+
+        login(self.client, self.owner)
+        slugs = [self.other.slug] + [f"user{i}" for i in range(299)]
+        self.assertEqual(len(self.client.post(url, {"slugs": slugs}).json()["users"]), 1)
+        response = self.client.post(url, {"slugs": slugs + ["extra"]})
+        self.assertEqual(response.json()["error"]["code"], "too-many-slugs")
+
     def test_service_token_authenticates_as_app_owner(self):
         response = self.client.get(self.profile_url, headers={"X-Service-Token": self.app.service_token})
 

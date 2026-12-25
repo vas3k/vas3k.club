@@ -39,6 +39,20 @@ def api_profile(request, user_slug):
 
 
 @api(require_auth=True)
+@require_http_methods(["POST"])
+def api_users(request):
+    if not request.me.is_member:
+        raise ApiAccessDenied()
+
+    slugs = request.POST.getlist("slugs")
+    if len(slugs) > 300:
+        raise ApiException(code="too-many-slugs", title="Можно запросить не больше 300 участников за раз")
+
+    users = User.registered_members().filter(slug__in=slugs, deleted_at__isnull=True)
+    return {"users": [user.to_dict(compact=True) for user in users]}
+
+
+@api(require_auth=True)
 def api_profile_badge(request, user_slug):
     user = api_profile_user(request, user_slug)
     return render(request, "users/badge.html", {"user": user})

@@ -97,11 +97,7 @@ def api_search_users(request):
     else:
         return {"users": []}
 
-    results = list(users.values("slug", "full_name", "avatar")[:MAX_RESULTS])
-    for user in results:
-        user["avatar"] = user["avatar"] or settings.DEFAULT_AVATAR
-
-    return {"users": results}
+    return {"users": [user.to_dict(compact=True) for user in users[:MAX_RESULTS]]}
 
 
 @api(require_auth=True)
