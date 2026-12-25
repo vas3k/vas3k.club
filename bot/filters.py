@@ -2,6 +2,7 @@ from telegram import Message
 from telegram.ext import filters
 
 from bot.config import COMMENT_EMOJI_RE, POST_EMOJI_RE
+from bot.handlers.common import extract_rich_message_text, get_rich_message
 
 
 class ReplyToBot(filters.MessageFilter):
@@ -17,5 +18,6 @@ class ReplyToClubContent(filters.MessageFilter):
         if not reply:
             return False
 
-        text = (reply.text or reply.caption or "")[:10]
+        rich_text = extract_rich_message_text(get_rich_message(reply))
+        text = (reply.text or reply.caption or rich_text or "")[:10]
         return bool(COMMENT_EMOJI_RE.match(text) or POST_EMOJI_RE.match(text))

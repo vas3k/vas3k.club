@@ -6,7 +6,13 @@ from telegram.constants import ParseMode
 from telegram.ext import CallbackContext
 
 from bot.config import MIN_COMMENT_LEN, SKIP_COMMANDS, COMMENT_EMOJI_RE, POST_EMOJI_RE
-from bot.handlers.common import get_club_user, get_club_comment, get_club_post
+from bot.handlers.common import (
+    get_club_user,
+    get_club_comment,
+    get_club_post,
+    get_rich_message,
+    extract_rich_message_text,
+)
 from bot.decorators import is_club_member, ensure_fresh_db_connection
 from club import settings
 from club.exceptions import AccessDenied, NotFound
@@ -22,9 +28,12 @@ log = logging.getLogger(__name__)
 async def comment(update: Update, context: CallbackContext) -> None:
     log.info("Comment handler triggered")
 
+    reply_message = update.message.reply_to_message
+    rich_text = extract_rich_message_text(get_rich_message(reply_message))
     reply_text_start = (
-        update.message.reply_to_message.text or
-        update.message.reply_to_message.caption or
+        reply_message.text or
+        reply_message.caption or
+        rich_text or
         ""
     )[:10]
 

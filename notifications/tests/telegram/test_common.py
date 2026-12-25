@@ -19,6 +19,7 @@ from django.test import TestCase
 from notifications.telegram.bot import SyncBot
 from notifications.telegram.common import (
     send_telegram_message,
+    send_telegram_rich_message,
     send_telegram_image,
     Chat,
 )
@@ -67,7 +68,9 @@ class MockTelegramHandler(http.server.BaseHTTPRequestHandler):
         self._send_json('{"ok": true, "result": []}')
 
     def _send_json(self, body):
-        self.send_response(200)
+        parsed = json.loads(body)
+        status = 200 if parsed.get("ok", True) else parsed.get("error_code", 400)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(body.encode())
@@ -544,3 +547,140 @@ class SendTelegramMessageTest(BaseTelegramTest, TestCase):
             reply_to_message_id=first.message_id,
         )
         self.assertIsNotNone(second)
+
+    def test_send_telegram_rich_message_success(self):
+        html_text = '<p>Hello</p>\n<img src="https://i.vas3k.club/na.jpg"/>'
+
+        self.server.expect_requests(
+            [
+                ExpectedRequest(
+                    Request(
+                        "POST",
+                        "/bot123456789:ABCDefGhijklmnOpqrstuvWxyzAbcdefghijk/sendRichMessage",
+                        {
+                            "chat_id": "12345",
+                            "rich_message": json.dumps({"html": html_text}),
+                        },
+                    ),
+                    SendTelegramMessageTest.RESPONSE,
+                )
+            ]
+        )
+
+        result = send_telegram_rich_message(
+            self.test_chat,
+            html_text=html_text,
+            fallback_text="Fallback text",
+        )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.message_id, 123456)
+
+    def test_send_telegram_rich_message_fallback_on_error(self):
+        html_text = '<p>Hello</p>\n<img src="https://example.com/broken.jpg"/>'
+        fallback_text = "Fallback text"
+
+        self.server.expect_requests(
+            [
+                ExpectedRequest(
+                    Request(
+                        "POST",
+                        "/bot123456789:ABCDefGhijklmnOpqrstuvWxyzAbcdefghijk/sendRichMessage",
+                        {
+                            "chat_id": "12345",
+                            "rich_message": json.dumps({"html": html_text}),
+                        },
+                    ),
+                    json.dumps({
+                        "ok": False,
+                        "error_code": 400,
+                        "description": "Bad Request: failed to get HTTP URL content",
+                    }),
+                ),
+                ExpectedRequest(
+                    Request(
+                        "POST",
+                        SendTelegramMessageTest.SEND_MESSAGE_PATH,
+                        {
+                            **SendTelegramMessageTest.MESSAGE_BODY_TEMPLATE,
+                            "text": fallback_text,
+                        },
+                    ),
+                    SendTelegramMessageTest.RESPONSE,
+                ),
+            ]
+        )
+
+        result = send_telegram_rich_message(
+            self.test_chat,
+            html_text=html_text,
+            fallback_text=fallback_text,
+        )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.message_id, 123456)
+
+    def test_send_telegram_message_with_single_svg_uses_send_message(self):
+        text = 'Icon: <a href="https://vas3k.club/static/images/favicon/favicon.svg">🏞🔗</a>'
+
+        self.server.expect_requests(
+            [
+                ExpectedRequest(
+                    Request(
+                        "POST",
+                        SendTelegramMessageTest.SEND_MESSAGE_PATH,
+                        {
+                            **SendTelegramMessageTest.MESSAGE_BODY_TEMPLATE,
+                            "text": text,
+                        },
+                    ),
+                    SendTelegramMessageTest.RESPONSE,
+                )
+            ]
+        )
+
+        result = send_telegram_message(self.test_chat, text)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.message_id, 123456)
+
+    def test_send_telegram_message_photo_error_falls_back_to_text(self):
+        text = 'Broken: <a href="https://example.com/missing.jpg">🏞🔗</a>'
+
+        self.server.expect_requests(
+            [
+                ExpectedRequest(
+                    Request(
+                        "POST",
+                        SendTelegramMessageTest.SEND_PHOTO_PATH,
+                        {
+                            "chat_id": "12345",
+                            "photo": "https://example.com/missing.jpg",
+                            "caption": text,
+                            "parse_mode": "HTML",
+                        },
+                    ),
+                    json.dumps({
+                        "ok": False,
+                        "error_code": 400,
+                        "description": "Bad Request: failed to get HTTP URL content",
+                    }),
+                ),
+                ExpectedRequest(
+                    Request(
+                        "POST",
+                        SendTelegramMessageTest.SEND_MESSAGE_PATH,
+                        {
+                            **SendTelegramMessageTest.MESSAGE_BODY_TEMPLATE,
+                            "text": text,
+                        },
+                    ),
+                    SendTelegramMessageTest.RESPONSE,
+                ),
+            ]
+        )
+
+        result = send_telegram_message(self.test_chat, text)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.message_id, 123456)

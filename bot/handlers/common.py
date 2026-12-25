@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 import logging
 from typing import Optional
 
@@ -43,11 +44,68 @@ async def get_club_user(update: Update):
     return user
 
 
+def get_rich_message(message):
+    api_kwargs = getattr(message, "api_kwargs", None)
+
+    if isinstance(api_kwargs, Mapping):
+        return api_kwargs.get("rich_message")
+
+    return None
+
+
+def extract_rich_message_text(rich_message) -> str:
+    if not isinstance(rich_message, Mapping):
+        return ""
+
+    parts = []
+
+    def walk(node):
+        if isinstance(node, str):
+            parts.append(node)
+        elif isinstance(node, Mapping):
+            if node.get("type") == "plain" and isinstance(node.get("text"), str):
+                parts.append(node["text"])
+            else:
+                for key in ("blocks", "texts", "items", "rows", "cells", "header", "body", "text"):
+                    if key in node:
+                        walk(node[key])
+        elif isinstance(node, (list, tuple)):
+            for item in node:
+                walk(item)
+
+    walk(rich_message)
+    return "".join(parts)
+
+
+def extract_rich_message_urls(rich_message) -> list[str]:
+    if not isinstance(rich_message, Mapping):
+        return []
+
+    urls = []
+
+    def walk(node):
+        if isinstance(node, Mapping):
+            if node.get("type") == "url" and isinstance(node.get("url"), str):
+                urls.append(node["url"])
+
+            for value in node.values():
+                if isinstance(value, (Mapping, list, tuple)):
+                    walk(value)
+        elif isinstance(node, (list, tuple)):
+            for item in node:
+                walk(item)
+
+    walk(rich_message)
+    return urls
+
+
 async def get_club_comment(update: Update) -> Optional[Comment]:
-    entities = update.message.reply_to_message.entities or update.message.reply_to_message.caption_entities or []
+    reply_message = update.message.reply_to_message
+    entities = reply_message.entities or reply_message.caption_entities or []
     url_entities = [
         entity.url for entity in entities if entity.type == "text_link"
     ]
+    url_entities.extend(extract_rich_message_urls(get_rich_message(reply_message)))
 
     for url_entity in url_entities:
         match = COMMENT_URL_RE.match(url_entity)
@@ -68,10 +126,12 @@ async def get_club_comment(update: Update) -> Optional[Comment]:
 
 
 async def get_club_post(update: Update) -> Optional[Post]:
-    entities = update.message.reply_to_message.entities or update.message.reply_to_message.caption_entities or []
+    reply_message = update.message.reply_to_message
+    entities = reply_message.entities or reply_message.caption_entities or []
     url_entities = [
         entity.url for entity in entities if entity.type == "text_link"
     ]
+    url_entities.extend(extract_rich_message_urls(get_rich_message(reply_message)))
 
     for url_entity in url_entities:
         match = POST_URL_RE.match(url_entity)

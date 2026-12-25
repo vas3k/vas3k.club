@@ -89,3 +89,48 @@ class TestReplyRouting(SimpleTestCase):
                 callback = next((handler.callback for handler in application.handlers[0]
                                  if handler.check_update(update)), None)
                 self.assertIs(callback, expected)
+
+    @override_settings(TELEGRAM_TOKEN="123:ABC", TELEGRAM_ADMIN_CHAT_ID="-100999")
+    def test_reply_to_rich_message_comment_routes_to_comments(self):
+        from bot.main import build_application
+        from bot.handlers import comments
+
+        application = build_application()
+        bot = MagicMock(spec=Bot)
+        bot.id = 123
+        bot.username = "club_bot"
+
+        message = Message.de_json({
+            "message_id": 10,
+            "date": 1,
+            "chat": {"id": 42, "type": "private"},
+            "text": "My reply",
+            "reply_to_message": {
+                "message_id": 9,
+                "date": 1,
+                "chat": {"id": 42, "type": "private"},
+                "from": {"id": 123, "is_bot": True, "first_name": "Bot"},
+                "rich_message": {
+                    "blocks": [
+                        {
+                            "type": "paragraph",
+                            "text": [
+                                "💬 ",
+                                {
+                                    "type": "bold",
+                                    "text": [
+                                        "Новый коммент к посту «",
+                                        {"type": "url", "text": "Пост", "url": "https://vas3k.club/post/5/#comment-1"},
+                                        "»",
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            },
+        }, bot)
+        update = Update(1, message=message)
+        callback = next((handler.callback for handler in application.handlers[0]
+                         if handler.check_update(update)), None)
+        self.assertIs(callback, comments.comment)

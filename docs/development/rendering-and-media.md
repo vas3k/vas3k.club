@@ -2,7 +2,7 @@
 
 ## Output formats
 
-Posts and comments store source text and can cache rendered HTML. Choose the target renderer in `common/markdown/markdown.py`. Use `markdown_text` for Club HTML, `markdown_tg` for Telegram, `markdown_email` for email and `markdown_plain` for plain text. `common/messages.py` renders Django templates from `templates/messages/`.
+Posts and comments store source text and can cache rendered HTML. Choose the target renderer in `common/markdown/markdown.py`. Use `markdown_text` for Club HTML, `markdown_tg` for standard Telegram HTML, `markdown_tg_rich` for Telegram Rich HTML (`sendRichMessage`), `markdown_email` for email and `markdown_plain` for plain text. `common/messages.py` renders Django templates from `templates/messages/`.
 
 Keep provider URL parsing in `common/embeds.py` and output-specific markup in each renderer. Preserve ordinary inline links when changing standalone embeds. Check link posts and Markdown separately. Browser HTML, email and Telegram support different markup.
 

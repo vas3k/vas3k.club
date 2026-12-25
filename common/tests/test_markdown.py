@@ -1,6 +1,12 @@
 from django.test import SimpleTestCase
 
-from common.markdown.markdown import markdown_email, markdown_plain, markdown_text, markdown_tg
+from common.markdown.markdown import (
+    markdown_email,
+    markdown_plain,
+    markdown_text,
+    markdown_tg,
+    markdown_tg_rich,
+)
 
 
 class TestMarkdownImageCaption(SimpleTestCase):
@@ -92,3 +98,34 @@ class TestMarkdownNestedLists(SimpleTestCase):
                 self.assertIn("<li>child</li>", html)
                 self.assertIn("<li>next</li>", html)
                 self.assertNotIn("<pre>", html)
+
+
+class TestMarkdownTelegramRich(SimpleTestCase):
+    def test_media_types_render_as_separate_blocks(self):
+        source = (
+            "Начало\n"
+            "![](https://i.vas3k.club/a.jpg)\n"
+            "![Подпись](https://i.vas3k.club/b.webp)\n"
+            "![](https://i.vas3k.club/c.gif)\n"
+            "![](https://example.com/icon.svg)\n"
+            "Конец"
+        )
+        html = markdown_tg_rich(source)
+
+        self.assertIn("<p>Начало</p>", html)
+        self.assertIn('<img src="https://i.vas3k.club/a.jpg"/>', html)
+        self.assertIn('<figure><img src="https://i.vas3k.club/b.webp"/><figcaption>Подпись</figcaption></figure>', html)
+        self.assertIn('<video src="https://i.vas3k.club/c.gif"></video>', html)
+        self.assertIn('<a href="https://example.com/icon.svg">🏞🔗</a>', html)
+        self.assertIn("Конец", html)
+        self.assertNotIn("<p><img", html)
+        self.assertNotIn("<p><video", html)
+        self.assertNotIn("<tg-document", html)
+
+    def test_spoilers_and_tables_render_as_rich_html(self):
+        source = ">! # Секрет\n>!\n>! текст с >!инлайн!<\n\n| A | B |\n| --- | --- |\n| 1 | 2 |"
+        html = markdown_tg_rich(source)
+
+        self.assertIn("<details><summary>Секрет</summary>", html)
+        self.assertIn("<tg-spoiler>инлайн</tg-spoiler>", html)
+        self.assertIn("<table>", html)
