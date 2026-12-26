@@ -162,7 +162,7 @@ class SubscriptionNotificationTest(TestCase):
     @patch(f"{COMMAND}.get_user_chats")
     @patch(f"{COMMAND}.send_telegram_message")
     @patch(f"{COMMAND}.send_transactional_email")
-    def test_expire_lists_chats_when_there_are_at_least_three(
+    def test_expire_lists_chats_with_icons(
         self,
         send_email,
         send_telegram,
@@ -191,7 +191,7 @@ class SubscriptionNotificationTest(TestCase):
     @patch(f"{COMMAND}.get_user_chats")
     @patch(f"{COMMAND}.send_telegram_message")
     @patch(f"{COMMAND}.send_transactional_email")
-    def test_expire_hides_chat_list_when_fewer_than_three(
+    def test_expire_lists_even_one_chat(
         self,
         send_email,
         send_telegram,
@@ -203,15 +203,12 @@ class SubscriptionNotificationTest(TestCase):
             datetime.combine(today, datetime.min.time()),
             telegram_id="123",
         )
-        get_user_chats.return_value = [
-            SimpleNamespace(chat_name="Чат А", icon="🅰️"),
-            SimpleNamespace(chat_name="Чат Б", icon="🅱️"),
-        ]
+        get_user_chats.return_value = [SimpleNamespace(chat_name="Чат А", icon=None)]
 
         call_command("send_subscription_notifications", production=True, stage="expire")
 
-        body = send_email.call_args.kwargs["html"]
-        self.assertNotIn("Чат А", body)
+        self.assertIn("Чат А", send_email.call_args.kwargs["html"])
+        self.assertIn("Чат А", send_telegram.call_args.kwargs["text"])
 
     @patch(f"{COMMAND}.get_user_chats")
     @patch(f"{COMMAND}.send_telegram_message")
