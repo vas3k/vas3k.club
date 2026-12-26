@@ -980,6 +980,11 @@
     opacity: .7;
 }
 
+.article-title:focus::placeholder,
+.article-sides textarea:focus::placeholder {
+    opacity: 0;
+}
+
 /* Optional fields and publication */
 .post-option {
     background: color-mix(in srgb, var(--option-accent) 7%, var(--block-bg-color));
