@@ -477,6 +477,7 @@
     flex-direction: column;
     width: min(320px, 100vw - 24px);
     --anchor-max-height: min(390px, 55dvh);
+    max-height: var(--anchor-max-height);
     border-radius: 18px;
     background: var(--block-bg-color);
     color: var(--text-color);

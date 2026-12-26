@@ -1,5 +1,10 @@
 import { useState } from "react";
 import { Popover, PopoverButton, PopoverPanel } from "@headlessui/react";
+import { isMobile } from "../lib/utils";
+
+function focusRoomSearch(input) {
+    if (input && !isMobile()) input.focus({ preventScroll: true });
+}
 
 function Destination({ room }) {
     return (
@@ -24,6 +29,7 @@ function Destinations({ rooms, selected, onSelect }) {
             <label className="destination-search">
                 <i className="fas fa-search" />
                 <input
+                    ref={focusRoomSearch}
                     type="text"
                     autoComplete="off"
                     placeholder="Найти комнату"
@@ -88,7 +94,7 @@ export default function RoomSelect({ name, id, rooms = [], initialValue = "", ro
                         <><i className="fas fa-plus" /> Добавить комнату</>
                     )}
                 </PopoverButton>
-                <PopoverPanel anchor="bottom start" focus className="destination-panel" onKeyDown={navigateRooms}>
+                <PopoverPanel anchor="bottom start" className="destination-panel" onKeyDown={navigateRooms}>
                     {({ close }) => (
                         <Destinations rooms={rooms} selected={selected} onSelect={(room) => {
                             setSelected(room);

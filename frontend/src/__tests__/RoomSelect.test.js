@@ -47,10 +47,13 @@ it("moves focus through filtered rooms and closes on Escape without changing the
     const press = key => act(async () => {
         document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     });
+    const focus = vi.spyOn(HTMLInputElement.prototype, "focus");
     await act(async () => button.click());
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
+    expect(document.activeElement).toBe(document.querySelector(".destination-search input"));
     const filter = value => act(async () => {
         const input = document.querySelector(".destination-search input");
-        input.focus();
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
         input.dispatchEvent(new Event("input", { bubbles: true }));
     });
