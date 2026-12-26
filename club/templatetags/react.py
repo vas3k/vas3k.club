@@ -29,4 +29,7 @@ def coauthors_options(users):
 
 @register.filter
 def room_options(rooms):
-    return [{"slug": room.slug, "title": room.title, "emoji": room.emoji(), "image": room.image} for room in rooms]
+    return [
+        {"slug": room.slug, "title": room.title, "image": room.image, "color": room.color}
+        for room in rooms
+    ]

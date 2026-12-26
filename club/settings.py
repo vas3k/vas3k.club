@@ -348,6 +348,7 @@ DELETED_USERNAME = "deleted"
 VALUES_GUIDE_URL = "https://vas3k.club/post/values/"
 POSTING_GUIDE_URL = "https://vas3k.club/post/10447/"
 MARKDOWN_GUIDE_URL = "https://vas3k.club/post/33531/"
+MODERATION_GUIDE_URL = "https://vas3k.club/post/10857/"
 CHATS_GUIDE_URL = "https://vas3k.club/post/9542/"
 PEOPLE_GUIDE_URL = "https://vas3k.club/post/2584/"
 

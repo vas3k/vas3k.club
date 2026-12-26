@@ -12,7 +12,7 @@
 
                 <div class="block-description block-description-center">
                     Чтобы писать посты в Клуб, нужно <a href="{% url "edit_bot" me.slug %}">привязать бота</a> к своему профилю.
-                    Через него будут приходить уведомления о комментария и наградах, а если пост не пройдет модерацию — бот расскажет почему.
+                    Через него будут приходить уведомления о комментариях и наградах, а если пост не пройдет модерацию — бот расскажет почему.
                     Без бота будет совсем ничего не понятно.
                 </div>
 
@@ -23,57 +23,34 @@
                 </div>
             </div>
         {% else %}
-            <div class="content-header">Что пишем?</div>
-
-            <div class="block compose-types">
-                <a href="{% url "compose_type" "post" %}" class="compose-type">
-                    <span class="compose-type-icon">📝</span>
-                    <span class="compose-type-name">Пост</span>
-                </a>
-                <a href="{% url "compose_type" "question" %}" class="compose-type">
-                    <span class="compose-type-icon">🤔️️</span>
-                    <span class="compose-type-name">Вопрос</span>
-                </a>
-                <a href="{% url "compose_type" "link" %}" class="compose-type">
-                    <span class="compose-type-icon">🔗</span>
-                    <span class="compose-type-name">Ссылка</span>
-                </a>
-                <a href="{% url "compose_type" "event" %}" class="compose-type">
-                    <span class="compose-type-icon">📅</span>
-                    <span class="compose-type-name">Событие</span>
-                </a>
-                <a href="{% url "compose_type" "project" %}" class="compose-type">
-                    <span class="compose-type-icon">🏗</span>
-                    <span class="compose-type-name">Проект</span>
-                </a>
-                <a href="{% url "compose_type" "guide" %}" class="compose-type">
-                    <span class="compose-type-icon">🗺</span>
-                    <span class="compose-type-name">Путеводитель</span>
-                </a>
-                <a href="{% url "compose_type" "thread" %}" class="compose-type">
-                    <span class="compose-type-icon">🗄</span>
-                    <span class="compose-type-name">Тред</span>
-                </a>
-                <a href="{% url "compose_type" "battle" %}" class="compose-type">
-                    <span class="compose-type-icon">🤜🤛</span>
-                    <span class="compose-type-name">Батл</span>
-                </a>
-                <a href="{% url "compose_type" "request" %}" class="compose-type">
-                    <span class="compose-type-icon">💡</span>
-                    <span class="compose-type-name">Запрос на пост</span>
-                </a>
+            <div class="compose-heading">
+                <h1>Что пишем?</h1>
+                {% if drafts %}
+                    <a class="button button-small" href="#compose-drafts">
+                        Черновики ({{ drafts|length }}) <i class="fas fa-arrow-down"></i>
+                    </a>
+                {% endif %}
+            </div>
+            <div class="compose-formats">
+                {% include "posts/compose/elements/format.html" with type="post" icon="📝" name="Пост" description="Поделиться личным опытом, рассказать историю или обсудить идею" %}
+                {% include "posts/compose/elements/format.html" with type="question" icon="🤔" name="Вопрос" description="Спросить совета или узнать, как было у других" %}
+                {% include "posts/compose/elements/format.html" with type="link" icon="🔗" name="Ссылка" description="Поделиться с Клубом статьёй, видео или сайтом" %}
+                {% include "posts/compose/elements/format.html" with type="event" icon="📅" name="Событие" description="Собрать людей в своём городе или онлайн" %}
+                {% include "posts/compose/elements/format.html" with type="project" icon="🏗️" name="Проект" description="Показать, что ты сделал и как" %}
+                {% include "posts/compose/elements/format.html" with type="guide" icon="🗺️" name="Путеводитель" description="Рассказать о любимом месте так, чтобы туда захотелось поехать" %}
+                {% include "posts/compose/elements/format.html" with type="thread" icon="🗄️" name="Тред" description="Собрать ответы по шаблону" %}
+                {% include "posts/compose/elements/format.html" with type="battle" icon="🤜🤛" name="Батл" description="Сравнить аргументы двух сторон" %}
+                {% include "posts/compose/elements/format.html" with type="request" icon="💡" name="Запрос на пост" description="Предложить кому-нибудь написать лонгрид" %}
             </div>
         {% endif %}
 
-        <div class="compose-posts-header" id="compose-drafts">
-            <h2>Черновики 🙇‍♂️ </h2>
-            {% if drafts %}
+        {% if drafts %}
+            <section id="compose-drafts">
+                <h2>Черновики</h2>
                 {% for draft in drafts %}
                     {% include "posts/items/items.html" with post=draft %}
                 {% endfor %}
-            {% else %}
-                <div class="compose-drafts-none">Нет сохраненных черновиков</div>
-            {% endif %}
-        </div>
+            </section>
+        {% endif %}
     </div>
 {% endblock %}

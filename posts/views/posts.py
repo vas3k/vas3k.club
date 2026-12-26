@@ -1,3 +1,4 @@
+import random
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -12,10 +13,11 @@ from django_q.tasks import async_task
 from authn.helpers import check_user_permissions
 from authn.decorators.auth import require_auth
 from club.exceptions import AccessDenied, ContentDuplicated, RateLimitException
+from common.data.title_placeholders import BATTLE_PLACEHOLDERS, TITLE_PLACEHOLDERS
 from notifications.telegram.posts import send_published_post_to_moderators, notify_author_friends, \
     announce_in_online_channel, send_intro_changes_to_moderators, notify_post_label_changed, \
     notify_post_coauthors_changed
-from posts.forms.compose import POST_TYPE_MAP, PostTextForm
+from posts.forms.compose import POST_TYPE_MAP
 from posts.helpers import MARKDOWN_IMAGES_RE
 from posts.models.linked import LinkedPost
 from posts.models.post import Post
@@ -23,6 +25,7 @@ from posts.models.subscriptions import PostSubscription
 from posts.models.views import PostView
 from posts.renderers import render_post
 from search.models import SearchIndex
+from tags.models import Tag
 
 
 def show_post(request, post_type, post_slug):
@@ -184,9 +187,6 @@ def compose(request):
 
 @require_auth
 def compose_type(request, post_type):
-    if post_type not in dict(Post.TYPES):
-        raise Http404()
-
     return create_or_edit(request, post_type, mode="create")
 
 
@@ -200,23 +200,25 @@ def edit_post(request, post_slug):
 
 
 def create_or_edit(request, post_type, post=None, mode="create"):
-    FormClass = POST_TYPE_MAP.get(post_type) or PostTextForm
+    FormClass = POST_TYPE_MAP.get(post_type)
+    if not FormClass:
+        raise Http404()
 
     if post_type == Post.TYPE_DOCS and not request.me.is_god:
         raise AccessDenied("Вы не можете создавать или редактировать доки :(")
 
-    # show blank form on GET
-    if request.method != "POST":
+    if request.method == "POST":
+        form = FormClass(request.POST, request.FILES, instance=post)
+    else:
         form = FormClass(instance=post)
-        return render(request, f"posts/compose/{post_type}.html", {
-            "mode": mode,
-            "post_type": post_type,
-            "form": form,
-        })
 
-    # validate form on POST
-    form = FormClass(request.POST, request.FILES, instance=post)
-    if form.is_valid():
+    if post_type == Post.TYPE_DOCS:
+        form.fields.pop("coauthors")
+
+    if post and post.published_at and not post.is_public and "is_public" in form.fields:
+        form.fields["is_public"].disabled = not post.is_safely_deletable_by_author and not request.me.is_moderator
+
+    if form.is_bound and form.is_valid():
         if (post and post.type != Post.TYPE_INTRO) and not request.me.is_moderator:
             if Post.check_duplicate(
                 user=request.me,
@@ -231,6 +233,12 @@ def create_or_edit(request, post_type, post=None, mode="create"):
                     title="🙅‍♂️ Слишком много постов",
                     message="В последнее время вы создали слишком много постов. Потерпите, пожалуйста."
                 )
+
+        if form.cleaned_data.get("collectible_tag_code") and request.POST.get("collectible_tag_code"):
+            Tag.objects.get_or_create(
+                code=form.cleaned_data["collectible_tag_code"],
+                defaults={"name": request.POST["collectible_tag_code"].strip(), "group": Tag.GROUP_COLLECTIBLE},
+            )
 
         post = form.save(commit=False)
         if not post.author_id:
@@ -272,6 +280,13 @@ def create_or_edit(request, post_type, post=None, mode="create"):
             async_task(send_intro_changes_to_moderators, post=post)
 
         return redirect("show_post", post.type, post.slug)
+
+    if post_type == Post.TYPE_BATTLE:
+        side_a, side_b = random.choice(BATTLE_PLACEHOLDERS)
+        form.fields["side_a"].widget.attrs["placeholder"] = side_a
+        form.fields["side_b"].widget.attrs["placeholder"] = side_b
+    elif post_type in TITLE_PLACEHOLDERS:
+        form.fields["title"].widget.attrs["placeholder"] = random.choice(TITLE_PLACEHOLDERS[post_type])
 
     return render(request, f"posts/compose/{post_type}.html", {
         "mode": mode,

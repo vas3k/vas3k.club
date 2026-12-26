@@ -1,30 +1,109 @@
 import { useState } from "react";
-import SearchSelect from "./SearchSelect";
+import { Popover, PopoverButton, PopoverPanel } from "@headlessui/react";
 
-export default function RoomSelect({ name, id, rooms = [], initialValue = "" }) {
-    const options = rooms.map((room) => ({
-        value: room.slug,
-        label: room.title,
-        image: room.image,
-    }));
-    const [selected, setSelected] = useState(() => options.find((room) => room.value === initialValue) || null);
+function Destination({ room }) {
+    return (
+        <>
+            <span className="destination-icon">
+                {room.image ? <img src={room.image} alt="" loading="lazy" /> : <i className="fas fa-door-open" />}
+            </span>
+            <span className="destination-name">{room.title}</span>
+        </>
+    );
+}
+
+function Destinations({ rooms, selected, onSelect }) {
     const [query, setQuery] = useState("");
-    const items = options.filter((room) =>
-        `${room.label} ${room.value}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+    const search = query.trim().toLowerCase();
+    const matches = rooms.filter((room) =>
+        `${room.title} ${room.slug}`.toLowerCase().includes(search),
     );
 
     return (
-        <SearchSelect
-            className="search-select-room"
-            name={name}
-            id={id}
-            label="Комната"
-            placeholder="Найти комнату"
-            selected={selected}
-            onChange={setSelected}
-            items={items}
-            query={query}
-            onQueryChange={setQuery}
-        />
+        <>
+            <label className="destination-search">
+                <i className="fas fa-search" />
+                <input
+                    type="text"
+                    autoComplete="off"
+                    placeholder="Найти комнату"
+                    onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                            event.preventDefault();
+                            if (matches.length === 1) onSelect(matches[0]);
+                        }
+                    }}
+                />
+            </label>
+            <div className="destination-list">
+                {selected && !search && (
+                    <button type="button" onClick={() => onSelect(null)}>
+                        <span className="destination-icon"><i className="fas fa-times" /></span>
+                        Убрать комнату
+                    </button>
+                )}
+                {matches.map((room) => (
+                    <button
+                        type="button"
+                        key={room.slug}
+                        style={{ "--room-color": room.color }}
+                        onClick={() => onSelect(room)}
+                    >
+                        <Destination room={room} />
+                        {selected?.slug === room.slug && <i className="fas fa-check" />}
+                    </button>
+                ))}
+                {!matches.length && <p>Нет такой комнаты</p>}
+            </div>
+        </>
+    );
+}
+
+function navigateRooms(event) {
+    if (event.nativeEvent.isComposing || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+
+    event.preventDefault();
+    const items = [...event.currentTarget.querySelectorAll("input, button")];
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const index = items.indexOf(event.target);
+    items[(index + step + items.length) % items.length].focus();
+}
+
+export default function RoomSelect({ name, id, rooms = [], initialValue = "", roomOnly, onlyName }) {
+    const [selected, setSelected] = useState(() => rooms.find((room) => room.slug === initialValue));
+    const [onlyRoom, setOnlyRoom] = useState(Boolean(initialValue && roomOnly));
+
+    return (
+        <>
+            <input type="hidden" name={name} value={selected?.slug || ""} />
+            <Popover className="destination">
+                <PopoverButton id={id} className="destination-button" style={{ "--room-color": selected?.color }}>
+                    {selected ? (
+                        <>
+                            <Destination room={selected} />
+                            <i className="fas fa-chevron-down" />
+                        </>
+                    ) : (
+                        <><i className="fas fa-plus" /> Добавить комнату</>
+                    )}
+                </PopoverButton>
+                <PopoverPanel anchor="bottom start" focus className="destination-panel" onKeyDown={navigateRooms}>
+                    {({ close }) => (
+                        <Destinations rooms={rooms} selected={selected} onSelect={(room) => {
+                            setSelected(room);
+                            if (!room) setOnlyRoom(false);
+                            close();
+                        }} />
+                    )}
+                </PopoverPanel>
+            </Popover>
+            {selected && (
+                <label className="article-room-only">
+                    <input type="checkbox" name={onlyName} checked={onlyRoom} onChange={(event) => setOnlyRoom(event.target.checked)} />
+                    Только для комнаты
+                </label>
+            )}
+        </>
     );
 }

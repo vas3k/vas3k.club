@@ -39,6 +39,18 @@ function openPost() {
     return editor.codemirror;
 }
 
+it("syncs the final Markdown once per multi-line operation", () => {
+    const cm = openPost();
+    cm.setValue("one\ntwo");
+    const values = [];
+    editor.element.addEventListener("input", () => values.push(editor.element.value));
+    cm.operation(() => {
+        cm.replaceRange("- ", { line: 0, ch: 0 });
+        cm.replaceRange("- ", { line: 1, ch: 0 });
+    });
+    expect(values).toEqual(["- one\n- two"]);
+});
+
 it("keeps image previews across redraws and unrelated edits while images are loading", () => {
     const cm = openPost();
     cm.setValue([image, image, "text"].join("\n"));
@@ -369,14 +381,15 @@ it("wraps selected lines in post columns and inserts the requested table size", 
     expect(cm.getValue().match(/Текст/g)).toHaveLength(6);
 });
 
-it("keeps the compact toolbar and synchronizes the underlying field outside post forms", () => {
+it("shares the main toolbar without Club-only formatting outside post forms", () => {
     document.body.innerHTML = "<form><textarea></textarea></form>";
     const input = document.querySelector("textarea");
     const values = [];
     input.addEventListener("input", () => values.push(input.value));
     editor = createFullMarkdownEditor(input);
-    expect(editor.gui.toolbar.querySelector(".editor-columns, .table")).toBeNull();
-    expect(editor.gui.toolbar.querySelector(".upload-file")).not.toBeNull();
+    expect(editor.gui.toolbar.querySelector(".columns-2, .table, .spoiler")).toBeNull();
+    expect(editor.gui.toolbar.querySelector(".image")).not.toBeNull();
+    expect(editor.gui.toolbar.querySelector(".strikethrough")).not.toBeNull();
     editor.codemirror.setValue("updated");
     expect(values).toEqual(["updated"]);
 });
@@ -529,4 +542,95 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         await act(async () => pickPhoto());
         expect(input.value).toContain("Ошибка при загрузке");
     });
+});
+
+it("keeps the article title on one logical line and enters the Markdown source", () => {
+    document.body.innerHTML = `
+        <form class="article-sheet">
+            <label class="article-heading">
+                <span class="article-title-prefix"><span>Проект:</span></span><textarea class="article-title" name="title" placeholder="Пример"></textarea>
+            </label>
+            <div class="compose-form-text">
+                <textarea name="text">## Intro</textarea>
+            </div>
+        </form>`;
+    editor = createFullMarkdownEditor(document.querySelector('[name="text"]'));
+    const title = document.querySelector(".article-title");
+    const focus = vi.spyOn(editor.codemirror, "focus");
+    expect(title.previousElementSibling.textContent).toBe("Проект:");
+    title.value = "First\nsecond";
+    title.dispatchEvent(new Event("input"));
+    expect(title.value).toBe("First second");
+    expect(new FormData(title.form).get("title")).toBe("First second");
+    title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true }));
+    expect(focus).not.toHaveBeenCalled();
+    title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(focus).toHaveBeenCalledOnce();
+});
+
+it("releases the project cover when the editor closes", () => {
+    document.body.innerHTML = `
+        <form class="article-sheet">
+            <label class="article-image"><img hidden><input type="file"></label>
+            <div class="compose-form-text"><textarea name="text"></textarea></div>
+        </form>`;
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", class extends URL {
+        static createObjectURL = () => "blob:cover";
+        static revokeObjectURL = revokeObjectURL;
+    });
+    editor = createFullMarkdownEditor(document.querySelector("textarea"));
+    const picker = document.querySelector("input[type=file]");
+    Object.defineProperty(picker, "files", { value: [photo] });
+    picker.dispatchEvent(new Event("change"));
+    expect(document.querySelector(".article-image img").src).toBe("blob:cover");
+    editor.cleanup();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:cover");
+    editor.toTextArea();
+    editor = null;
+});
+
+it("initializes the Markdown body without a title in intros and battles", () => {
+    document.body.innerHTML = `
+        <form class="article-sheet">
+            <div class="compose-form-text">
+                <textarea name="text"></textarea>
+            </div>
+        </form>`;
+    editor = createFullMarkdownEditor(document.querySelector("textarea"));
+    expect(editor.codemirror.getValue()).toBe("");
+});
+
+it("keeps the thread reply template separate from the main editor", () => {
+    document.body.innerHTML = `
+        <form>
+            <div class="article-sheet">
+                <textarea class="article-title"></textarea>
+                <div class="compose-form-text"><textarea name="text"></textarea></div>
+            </div>
+            <section class="compose-form-comment-template compose-form-text">
+                <textarea name="comment_template" required></textarea>
+                <div class="form-row-errors" hidden></div>
+            </section>
+        </form>`;
+    editor = createFullMarkdownEditor(document.querySelector('[name="text"]'));
+    const reply = createFullMarkdownEditor(document.querySelector('[name="comment_template"]'));
+    try {
+        expect(editor.gui.toolbar).toBeTruthy();
+        expect(document.querySelector(".compose-form-comment-template .editor-toolbar")).toBeNull();
+        const focus = vi.spyOn(reply.codemirror, "focus");
+        document.querySelector(".article-title").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+        expect(focus).not.toHaveBeenCalled();
+        const error = document.querySelector(".form-row-errors");
+        expect(reply.element.checkValidity()).toBe(false);
+        expect(error.hidden).toBe(false);
+        expect(focus).toHaveBeenCalledOnce();
+        reply.codemirror.setValue("**Мой ответ**");
+        expect(error.hidden).toBe(true);
+        expect(reply.element.checkValidity()).toBe(true);
+        expect(editor.element.value).toBe("");
+    } finally {
+        reply.cleanup();
+        reply.toTextArea();
+    }
 });

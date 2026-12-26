@@ -25,13 +25,13 @@ def upload_image_multipart(
             log.warning(f"Bad image data: {ex}")
             return None
 
-        image.thumbnail(resize)
         saved_image = io.BytesIO()
         saved_image.name = filename
 
         try:
+            image.thumbnail(resize)
             image.save(saved_image)
-        except OSError as ex:
+        except (OSError, ValueError) as ex:
             log.warning(f"Error saving image data: {ex}")
             return None
 

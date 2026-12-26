@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import datetime
 
 from zoneinfo import ZoneInfo
@@ -6,7 +7,7 @@ from django.conf import settings
 from django.contrib.postgres.forms import SimpleArrayField
 from django.core.exceptions import ValidationError
 from django.core.validators import MinLengthValidator
-from gunicorn.config import PostRequest
+from django.utils.dates import MONTHS
 from slugify import slugify_filename
 
 from common.regexp import EMOJI_RE
@@ -25,14 +26,18 @@ class CollectibleTagField(forms.CharField):
         "title": "Тег обязан начинаться с emoji, потом пробел, а потом название не длиннее 32 символов"
     })
 
+    def bound_data(self, data, initial):
+        return initial if data is None else data
+
     def prepare_value(self, value):
-        if value:
+        if value and " " not in value:
             tag = Tag.objects.filter(code=value).first()
             if tag:
                 return tag.name
         return value
 
-    def to_python(self, value):
+    def clean(self, value):
+        value = super().clean(value)
         if not value:
             return None
 
@@ -48,16 +53,10 @@ class CollectibleTagField(forms.CharField):
 
         tag_code = slugify_filename(value).lower()
         if not tag_code:
-            return None
-
-        tag, _ = Tag.objects.get_or_create(
-            code=tag_code,
-            defaults=dict(
-                name=value,
-                group=Tag.GROUP_COLLECTIBLE,
-            )
-        )
-        return tag.code
+            raise ValidationError("Добавьте в название тега буквы или цифры")
+        if len(tag_code) > self.max_length:
+            raise ValidationError("Сократите название тега — после транслитерации оно длиннее 32 символов")
+        return tag_code
 
 
 class AbstractPostForm(forms.ModelForm):
@@ -80,53 +79,44 @@ class AbstractPostForm(forms.ModelForm):
     is_public = forms.ChoiceField(
         label="Виден ли в большой интернет?",
         choices=((True, "Публичный пост"), (False, "Только для своих")),
-        widget=forms.RadioSelect(attrs={"required": "required"}),
-        required=False
+        widget=forms.RadioSelect,
     )
 
     class Meta:
         abstract = True
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    # Unmounted pickers omit their fields. An explicit empty value clears the selection.
+    def clean_room(self):
+        if "room" not in self.data:
+            return self.instance.room
 
-        if "coauthors" in self.fields and self.instance.author_id:
-            self.initial["coauthors"] = [
-                slug for slug in self.initial.get("coauthors", []) if slug != self.instance.author.slug
-            ]
+        return self.cleaned_data["room"]
 
-    def clean_coauthors(self):
-        coauthors = self.cleaned_data.get("coauthors")
-        if not coauthors:
-            return []
-        coauthors = [coauthor.replace("@", "", 1) for coauthor in coauthors]
+    def clean_collectible_tag_code(self):
+        if "collectible_tag_code" not in self.data:
+            return self.instance.collectible_tag_code
 
-        if self.instance.author_id:
-            coauthors = [coauthor for coauthor in coauthors if coauthor != self.instance.author.slug]
-
-        seen = set()
-        duplicated_coauthors = [coauthor for coauthor in coauthors if coauthor in seen or seen.add(coauthor)]
-        if duplicated_coauthors:
-            raise ValidationError("Пользователи уже соавторы: {}".format(', '.join(duplicated_coauthors)))
-
-        non_existing_coauthors = [coauthor for coauthor in coauthors if not User.objects.filter(slug=coauthor).exists()]
-        if non_existing_coauthors:
-            raise ValidationError("Несуществующие пользователи: {}".format(', '.join(non_existing_coauthors)))
-
-        return coauthors
+        return self.cleaned_data["collectible_tag_code"]
 
     def clean_is_room_only(self):
-        new_value = self.cleaned_data.get("is_room_only")
-
-        if new_value is None:
+        if "room" not in self.data and self.instance.room_id:
             return self.instance.is_room_only
 
-        # already moderated posts cannot change "room-only" setting
-        if self.instance.moderation_status in [Post.MODERATION_APPROVED, Post.MODERATION_FORGIVEN]:
-            if new_value and self.instance.is_room_only:
-                raise ValidationError("Нельзя вытаскивать посты обратно из комнат. Только модератор может это сделать")
+        room_only = self.cleaned_data["is_room_only"]
 
-        return new_value
+        # Moderation can hide a post from the main feed without assigning a room.
+        if self.instance.is_room_only and not self.instance.room_id and not self.cleaned_data.get("room"):
+            return True
+
+        if room_only and not self.cleaned_data.get("room"):
+            raise ValidationError("Выбери комнату для публикации")
+
+        if self.instance.is_room_only and not room_only and self.instance.moderation_status in (
+            Post.MODERATION_APPROVED, Post.MODERATION_FORGIVEN
+        ):
+            raise ValidationError("Нельзя вытаскивать посты обратно из комнат. Только модератор может это сделать")
+
+        return room_only
 
 
 class IntroForm(forms.ModelForm):
@@ -151,12 +141,54 @@ class IntroForm(forms.ModelForm):
         ]
 
 
-class PostTextForm(AbstractPostForm):
+class CoauthoredPostForm(AbstractPostForm):
+    coauthors = SimpleArrayField(
+        forms.CharField(max_length=32),
+        max_length=10,
+        label="Соавторы поста",
+        required=False,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if self.instance.author_id:
+            self.initial["coauthors"] = [
+                slug for slug in self.initial.get("coauthors", []) if slug != self.instance.author.slug
+            ]
+
+        # A picker that failed to mount sends no field. Keep the selection on validation retries too.
+        if self.is_bound and "coauthors" not in self.data and self.initial.get("coauthors"):
+            self.data = self.data.copy()
+            self.data["coauthors"] = ",".join(self.initial["coauthors"])
+
+    def clean_coauthors(self):
+        coauthors = self.cleaned_data.get("coauthors")
+        if not coauthors:
+            return []
+        coauthors = [coauthor.removeprefix("@") for coauthor in coauthors]
+
+        if self.instance.author_id:
+            coauthors = [coauthor for coauthor in coauthors if coauthor != self.instance.author.slug]
+
+        duplicated_coauthors = [slug for slug, count in Counter(coauthors).items() if count > 1]
+        if duplicated_coauthors:
+            raise ValidationError("Пользователи уже соавторы: {}".format(', '.join(duplicated_coauthors)))
+
+        existing = set(User.objects.filter(slug__in=coauthors).values_list("slug", flat=True))
+        non_existing_coauthors = [slug for slug in coauthors if slug not in existing]
+
+        if non_existing_coauthors:
+            raise ValidationError("Несуществующие пользователи: {}".format(', '.join(non_existing_coauthors)))
+
+        return coauthors
+
+
+class PostTextForm(CoauthoredPostForm):
     title = forms.CharField(
         label="Заголовок",
         required=True,
         max_length=128,
-        widget=forms.TextInput(attrs={"placeholder": "Заголовок 🤙"}),
     )
     text = forms.CharField(
         label="Текст поста",
@@ -169,12 +201,6 @@ class PostTextForm(AbstractPostForm):
                 "placeholder": "Дорогой Мартин Алексеевич…"
             }
         ),
-    )
-    coauthors = SimpleArrayField(
-        forms.CharField(max_length=32),
-        max_length=10,
-        label="Соавторы поста",
-        required=False,
     )
 
     class Meta:
@@ -194,13 +220,13 @@ class PostLinkForm(AbstractPostForm):
     url = forms.URLField(
         label="Ссылка",
         required=True,
-        widget=forms.TextInput(attrs={"placeholder": "Вставьте ссылку сюда 🤏"}),
+        max_length=Post._meta.get_field("url").max_length,
+        widget=forms.TextInput(attrs={"placeholder": "https://…", "inputmode": "url"}),
     )
     title = forms.CharField(
         label="Заголовок",
         required=True,
         max_length=128,
-        widget=forms.TextInput(attrs={"placeholder": "Заголовок ссылки"}),
     )
     text = forms.CharField(
         label="TL;DR",
@@ -234,11 +260,14 @@ class PostLinkForm(AbstractPostForm):
     def clean(self):
         cleaned_data = super().clean()
 
-        parsed_url = parse_url_preview(cleaned_data.get("url"))
+        if self.errors:
+            return cleaned_data
+
+        parsed_url = parse_url_preview(cleaned_data["url"])
         if parsed_url:
             self.instance.metadata = {
                 **(self.instance.metadata or {}),
-                **dict(parsed_url._asdict())
+                **parsed_url._asdict()
             }
             self.instance.url = parsed_url.url
             self.instance.image = parsed_url.favicon
@@ -251,7 +280,6 @@ class PostQuestionForm(AbstractPostForm):
         label="Заголовок",
         required=True,
         max_length=128,
-        widget=forms.TextInput(attrs={"placeholder": "Вопрос кратко и четко 🤔"}),
     )
     text = forms.CharField(
         label="Развернутая версия",
@@ -281,24 +309,31 @@ class PostQuestionForm(AbstractPostForm):
         ]
 
 
-class PostRequestForm(AbstractPostForm):
+class PostRequestForm(forms.ModelForm):
+    def save(self, commit=True):
+        self.instance.is_public = False
+        return super().save(commit=commit)
+
     title = forms.CharField(
         label="Хочу пост:",
         required=True,
         max_length=128,
-        widget=forms.TextInput(attrs={"placeholder": "как получить альтушку с госуслуг"}),
     )
     text = forms.CharField(
-        label="Расскажите подробнее о чем бы вы хотели прочитать в посте, "
-               "на какие вопросы получить ответы и какой личный опыт интересует 👇",
+        label=(
+            "Расскажите подробнее о чем бы вы хотели прочитать в посте, "
+            "на какие вопросы получить ответы и какой личный опыт интересует 👇"
+        ),
         required=True,
         max_length=5000,
         widget=forms.Textarea(
             attrs={
                 "maxlength": 5000,
                 "class": "markdown-editor-full",
-                "placeholder": "Чтобы автору не пришлось переспрашивать вас в комментах «а про что конкретно хотелось бы узнать?», "
-                               "опишите все свои вопросы здесь..."
+                "placeholder": (
+                    "Чтобы автору не пришлось переспрашивать вас в комментах "
+                    "«а про что конкретно хотелось бы узнать?», опишите все свои вопросы здесь..."
+                )
             }
         ),
     )
@@ -308,11 +343,10 @@ class PostRequestForm(AbstractPostForm):
         fields = [
             "title",
             "text",
-            "is_public",
         ]
 
 
-class PostEventForm(AbstractPostForm):
+class PostEventForm(CoauthoredPostForm):
     def __init__(self, *args, **kwargs):
         instance = kwargs.get("instance")
         if instance and instance.metadata:
@@ -325,11 +359,22 @@ class PostEventForm(AbstractPostForm):
             })
         super().__init__(*args, **kwargs)
 
+        times = {f"{hour:02}:{minute:02}" for hour in range(24) for minute in range(0, 60, 15)}
+        # Preserve off-grid times from the old free-form input.
+        current = self.initial.get("event_time")
+
+        if current:
+            if len(current) == 8:
+                current = self.initial["event_time"] = current.removesuffix(":00")
+
+            times.add(current)
+
+        self.fields["event_time"].widget.choices = [(time, time) for time in sorted(times)]
+
     title = forms.CharField(
         label="Название события",
         required=True,
         max_length=128,
-        widget=forms.TextInput(attrs={"placeholder": "Название и дата события 📅"}),
     )
     event_day = forms.ChoiceField(
         label="День",
@@ -341,28 +386,16 @@ class PostEventForm(AbstractPostForm):
         label="Месяц",
         required=True,
         initial=lambda: datetime.utcnow().month,
-        choices=[
-            (1, "января"),
-            (2, "февраля"),
-            (3, "марта"),
-            (4, "апреля"),
-            (5, "мая"),
-            (6, "июня"),
-            (7, "июля"),
-            (8, "августа"),
-            (9, "сентября"),
-            (10, "октября"),
-            (11, "ноября"),
-            (12, "декабря"),
-        ]
+        choices=MONTHS.items(),
     )
     event_time = forms.TimeField(
         label="Время",
         required=True,
-        widget=forms.TimeInput(attrs={"type": "time", "value": "10:00"}),
+        initial="10:00",
+        widget=forms.Select,
     )
     event_timezone = forms.ChoiceField(
-        label="Таймзона",
+        label="Часовой пояс",
         required=True,
         choices=settings.SUPPORTED_TIME_ZONES
     )
@@ -370,7 +403,7 @@ class PostEventForm(AbstractPostForm):
         label="Локейшен",
         required=True,
         max_length=140,
-        widget=forms.TextInput(attrs={"placeholder": "📍 Адрес или ссылка"}),
+        widget=forms.TextInput(attrs={"placeholder": "Адрес или ссылка на созвон"}),
     )
     text = forms.CharField(
         label="Развернутое описание",
@@ -401,13 +434,6 @@ class PostEventForm(AbstractPostForm):
             }
         ),
     )
-    coauthors = SimpleArrayField(
-        forms.CharField(max_length=32),
-        max_length=10,
-        label="Соавторы поста",
-        required=False,
-    )
-
 
     class Meta:
         model = Post
@@ -424,50 +450,48 @@ class PostEventForm(AbstractPostForm):
     def clean(self):
         cleaned_data = super().clean()
 
-        # validate event date
+        if "event_month" not in cleaned_data or "event_day" not in cleaned_data:
+            return cleaned_data
+
+        published = self.instance.published_at or datetime.utcnow()
+        month = int(cleaned_data["event_month"])
+        year = published.year + 1 if month < published.month else published.year
+
         try:
-            now = datetime.utcnow()
-            year = now.year if int(cleaned_data["event_month"]) >= now.year else now.year + 1
-            datetime(
-                year=year,
-                month=int(cleaned_data["event_month"]),
-                day=int(cleaned_data["event_day"]),
-                hour=cleaned_data["event_time"].hour,
-                minute=cleaned_data["event_time"].minute,
-                second=cleaned_data["event_time"].second,
-            )
-        except (KeyError, ValueError):
+            datetime(year, month, int(cleaned_data["event_day"]))
+        except ValueError:
             raise ValidationError({"event_day": "Несуществующая дата"})
 
+        if self.errors:
+            return cleaned_data
+
+        metadata = self.instance.metadata or {}
         self.instance.metadata = {
-            **(self.instance.metadata or {}),
-            **{
-                "event": {
-                    "day": cleaned_data["event_day"],
-                    "month": cleaned_data["event_month"],
-                    "time": str(cleaned_data["event_time"]),
-                    "timezone": cleaned_data["event_timezone"],
-                    "utc_offset": datetime.now(ZoneInfo(cleaned_data["event_timezone"]))
-                    .utcoffset().total_seconds() // 60,
-                    "location": cleaned_data["event_location"],
-                    "participants": self.instance.metadata.get("event", {}).get("participants", []) \
-                        if self.instance and self.instance.metadata else [],
-                }
-            }
+            **metadata,
+            "event": {
+                "participants": [],
+                **metadata.get("event", {}),
+                "day": cleaned_data["event_day"],
+                "month": cleaned_data["event_month"],
+                "time": str(cleaned_data["event_time"]),
+                "timezone": cleaned_data["event_timezone"],
+                "utc_offset": datetime.now(ZoneInfo(cleaned_data["event_timezone"])).utcoffset().total_seconds() // 60,
+                "location": cleaned_data["event_location"],
+            },
         }
         return cleaned_data
 
 
-class PostProjectForm(AbstractPostForm):
+class PostProjectForm(CoauthoredPostForm):
     title = forms.CharField(
         label="Название проекта",
         required=True,
         max_length=128,
-        widget=forms.TextInput(attrs={"placeholder": "Название проекта и кратко о чём он 🏗"}),
     )
     url = forms.URLField(
         label="Ссылка на страницу проекта 👇",
         required=True,
+        max_length=Post._meta.get_field("url").max_length,
         widget=forms.TextInput(attrs={"placeholder": "https://"}),
     )
     image = ImageUploadField(
@@ -478,14 +502,7 @@ class PostProjectForm(AbstractPostForm):
     text = forms.CharField(
         label="Описание",
         required=True,
-        initial="🤗 Расскажите нам все инсайды о вашем проекте.\n\n "
-                "Ниже мы накидали список популярных вопросов, на которые обычно всем интересно услышать ответы. "
-                "Он здесь для того, чтобы помочь вам с проблемой чистого листа и задать базовую структуру. "
-                "Не нужно понимать его буквально. Главное — чтобы другим было полезно читать ваш опыт.\n\n"
-                "⚠️ И еще раз: короткие односложные ответы на вопросы не считаются хорошим рассказом о проекте "
-                "и будут расценены модераторами как спам. Нам интересен именно ваш опыт и истории, "
-                "а не технические ответы на вопросы!\n\n"
-                "### Расскажите о себе и сути проекта?\n\n\n\n"
+        initial="### Что за проект и для кого он?\n\n\n\n"
                 "### Как появилась идея? Что вдохновило?\n\n\n\n"
                 "### Что вошло в прототип и сколько времени на него было потрачено?\n\n\n\n"
                 "### Какой технологический стек вы использовали? Почему?\n\n\n\n"
@@ -506,16 +523,18 @@ class PostProjectForm(AbstractPostForm):
                                "\n- Какой технический стек вы использовали?"
                                "\n- С какими самыми неожиданными трудностями вы столкнулись?"
                                "\n- Сколько в итоге потратили и заработали?"
-                               "\n- Нужны ли какие-то советы или помошь Клуба?"
+                               "\n- Нужны ли какие-то советы или помощь Клуба?"
             }
         ),
     )
-    coauthors = SimpleArrayField(
-        forms.CharField(max_length=32),
-        max_length=10,
-        label="Соавторы поста",
-        required=False,
-    )
+
+    def clean_image(self):
+        image = self.cleaned_data["image"]
+        if not image:
+            if "image" in self.files:
+                raise ValidationError("Не удалось загрузить изображение. Проверьте файл и попробуйте ещё раз.")
+            raise ValidationError("Добавьте скриншот или иконку проекта.")
+        return image
 
     def clean_text(self):
         text = self.cleaned_data["text"]
@@ -551,12 +570,14 @@ class PostBattleForm(AbstractPostForm):
         super().__init__(*args, **kwargs)
 
     side_a = forms.CharField(
-        label="Одна сторона",
+        label="Первая сторона",
+        widget=forms.Textarea(attrs={"rows": 3, "aria-label": "Первая сторона"}),
         required=True,
         max_length=64,
     )
     side_b = forms.CharField(
         label="Вторая сторона",
+        widget=forms.Textarea(attrs={"rows": 3, "aria-label": "Вторая сторона"}),
         required=True,
         max_length=64,
     )
@@ -589,8 +610,14 @@ class PostBattleForm(AbstractPostForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        self.instance.is_public = True  # FIXME: dirty hardcode
+        if self.errors:
+            return cleaned_data
+
+        for side in ("side_a", "side_b"):
+            cleaned_data[side] = " ".join(cleaned_data[side].splitlines())
+
         self.instance.metadata = {
+            **(self.instance.metadata or {}),
             "battle": {
                 "sides": {
                     "a": {"name": cleaned_data["side_a"]},
@@ -603,24 +630,17 @@ class PostBattleForm(AbstractPostForm):
         return cleaned_data
 
 
-class PostGuideForm(AbstractPostForm):
+class PostGuideForm(CoauthoredPostForm):
     title = forms.CharField(
         label="Заголовок",
         required=True,
         max_length=128,
-        widget=forms.TextInput(
-            attrs={
-                "placeholder": "Клубный Путеводитель: ******",
-                "value": "Клубный Путеводитель: ******",
-            }
-        ),
     )
     text = forms.CharField(
         label="Текст путеводителя",
         required=True,
         max_length=500000,
-        initial="Ниже приведён шаблон, который вы можете редактировать как вам будет удобнее.\b\b"
-                "Напишите пару предложений введения: чем славится ваш город, как он появился и зачем в него ехать?\n\n"
+        initial="Напишите пару предложений введения: чем славится ваш город, как он появился и зачем в него ехать?\n\n"
                 "# Карта города\n\n"
                 "Обведите на ней все главные места — где центр, где тусить, где жить, где есть, где ходить. "
                 "Можете использовать скриншоты с сервиса hoodmaps.com, можете нарисовать свою карту, как удобнее. "
@@ -683,12 +703,6 @@ class PostGuideForm(AbstractPostForm):
             }
         ),
     )
-    coauthors = SimpleArrayField(
-        forms.CharField(max_length=32),
-        max_length=10,
-        label="Соавторы поста",
-        required=False,
-    )
 
     class Meta:
         model = Post
@@ -703,12 +717,11 @@ class PostGuideForm(AbstractPostForm):
         ]
 
 
-class PostThreadForm(AbstractPostForm):
+class PostThreadForm(CoauthoredPostForm):
     title = forms.CharField(
         label="Заголовок",
         required=True,
         max_length=128,
-        widget=forms.TextInput(attrs={"placeholder": "Заголовок 🤙"}),
     )
     text = forms.CharField(
         label="Текст треда",
@@ -718,7 +731,7 @@ class PostThreadForm(AbstractPostForm):
             attrs={
                 "maxlength": 500000,
                 "class": "markdown-editor-full",
-                "placeholder": "Дорогой Мартин Алексеевич…"
+                "placeholder": "Что собираем в треде? Опишите тему и правила для участников."
             }
         ),
     )
@@ -730,15 +743,9 @@ class PostThreadForm(AbstractPostForm):
             attrs={
                 "maxlength": 5000,
                 "class": "markdown-editor-full",
-                "placeholder": "Здесь тоже поддерживается и рекомендуется Markdown"
+                "placeholder": "**Что рекомендуете?**\n\n**Чем понравилось?**\n\n**Где найти?**"
             }
         ),
-    )
-    coauthors = SimpleArrayField(
-        forms.CharField(max_length=32),
-        max_length=10,
-        label="Соавторы поста",
-        required=False,
     )
 
     class Meta:
@@ -758,6 +765,7 @@ class PostThreadForm(AbstractPostForm):
 POST_TYPE_MAP = {
     Post.TYPE_INTRO: IntroForm,
     Post.TYPE_POST: PostTextForm,
+    Post.TYPE_DOCS: PostTextForm,
     Post.TYPE_LINK: PostLinkForm,
     Post.TYPE_QUESTION: PostQuestionForm,
     Post.TYPE_PROJECT: PostProjectForm,

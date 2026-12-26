@@ -1,4 +1,6 @@
-{% extends "layout.html" %}
+{% extends "posts/compose/editor.html" %}
+
+{% block format %}🗺️ Путеводитель{% endblock %}
 
 {% block title %}
     {% if mode == "create" %}
@@ -8,56 +10,40 @@
     {% endif %}
 {% endblock %}
 
-{% block content %}
-    <div class="content compose">
-        {% if mode == "create" %}
-            <div class="content-header">Новый путеводитель</div>
-        {% else %}
-            <div class="content-header">Редактируем путеводитель</div>
-        {% endif %}
+{% block title_prefix %}<span>🗺️</span>{% endblock %}
 
+{% block guidance %}
+    <h2>Как написать путеводитель</h2>
+    <p>
+        🗺️ <strong>Расскажите о городе, который хорошо знаете.</strong>
+        В котором живёте сами или недавно побывали. Особенно ценятся непопулярные города, про которые сложно найти хорошие путеводители.
+    </p>
 
-        <div class="content-description content-description-left">
-            <p>
-                🗺 <strong>Клубный Путеводитель — авторский гайд по вашему городе.</strong> Для тех, кто поедет в него впервые.
-            </p>
+    <p>
+        👋 <strong>Ваш читатель впервые оказался в городе.</strong>
+        Не стесняйтесь рассказывать очевидные для местных вещи.
+        Как добраться из аэропорта, купить билет в метро, в каком районе поселиться и куда лучше не соваться.
+    </p>
 
-            <p>
-                💡 <strong>Подробнее <a href="https://vas3k.club/post/11625/" target="_blank">здесь</a></strong>.
-            </p>
-        </div>
+    <p>
+        📍 <strong>Нарисуйте карту города.</strong>
+        Отметьте на ней основные районы, достопримечательности, места для прогулок, еды и тусовок.
+        Подойдут и скриншоты Google Maps с вашими метками.
+    </p>
 
-        <div class="block compose-text">
-            <form action="." method="post" class="compose-form" enctype="multipart/form-data">
-                {% csrf_token %}
+    <p>
+        💎 <strong>Расскажите и про туристическую попсу, и про секретные места для местных.</strong>
+        Что обязательно стоит посмотреть, если вы приехали всего на один день? А куда отправиться за местным колоритом?
+        Поделитесь секретными местами и заведениями, куда ходят сами локалы.
+    </p>
 
-                <div class="form-row compose-form-title">
-                    {{ form.title }}
-                    {% if form.title.errors %}<span class="form-row-errors">{{ form.title.errors }}</span>{% endif %}
-                </div>
+    <p>
+        🤝 <strong>Клубные путеводители — коллективные.</strong>
+        Другие клубни будут дополнять их в комментариях, а самые полезные дополнения можно закреплять.
+        Если про ваш город уже написали, можно предложить автору вести путеводитель вместе.
+    </p>
 
-                <div class="form-row compose-form-text">
-                    <label for="{{ form.text.id_for_label }}" class="form-label">{{ form.text.label }}</label>
-                    {{ form.text }}
-                    {% if form.text.errors %}<span class="compose-form-errors">{{ form.text.errors }}</span>{% endif %}
-                    <span class="form-row-help form-row-help-wide">
-                        Можно использовать <a href="{{ settings.MARKDOWN_GUIDE_URL }}" target="_blank">Markdown</a>.
-                        Для загрузки картинок просто перетащите их в редактор.
-                    </span>
-                </div>
-
-                {% include "posts/compose/elements/post_settings.html" with form=form %}
-
-                {% if form.non_field_errors %}
-                    <div class="form-row form-row-center">
-                        {% for error in form.non_field_errors %}
-                            <span class="form-row-errors">{{ error }}</span>
-                        {% endfor %}
-                    </div>
-                {% endif %}
-
-                {% include "posts/compose/elements/save_buttons.html" %}
-            </form>
-        </div>
-    </div>
+    <p>
+        Читайте про структуру путеводителя в <strong><a href="https://vas3k.club/post/11625/" rel="noreferrer" target="_blank">нашем гайде</a></strong>.
+    </p>
 {% endblock %}

@@ -1,13 +1,17 @@
 import itertools
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
+from django.conf import settings
 from django.urls import reverse
 from django.test import TestCase
 
 from debug.helpers import HelperClient
 from users.models.user import User
 from posts.models.post import Post
-from posts.forms.compose import PostTextForm
+from posts.forms.compose import PostLinkForm, PostRequestForm, PostTextForm
+from rooms.models import Room
+from tags.models import Tag
 
 class ModelCreator:
     _exist_posts = 0
@@ -16,7 +20,7 @@ class ModelCreator:
     def create_post(self, **kwargs):
         self._exist_posts += 1
         return Post.objects.create(
-            type=Post.TYPE_POST,
+            type=kwargs.pop("type", Post.TYPE_POST),
             slug='test_{}'.format(self._exist_posts),
             title='title_{}'.format(self._exist_posts),
             author=self.create_user(),
@@ -86,6 +90,129 @@ class TestPostViews(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["form"].instance.author_id, post.author_id)
         self.assertFalse(response.context["form"]["coauthors"].value())
+
+    def test_moderated_room_post_stays_in_room_on_edit(self):
+        room = Room.objects.create(slug="books", title="Books", is_visible=True, is_open_for_posting=True)
+        for status in (Post.MODERATION_APPROVED, Post.MODERATION_FORGIVEN):
+            post = self.creator.create_post(room=room, is_room_only=True, moderation_status=status)
+            data = {"title": post.title, "text": "Updated", "room": room.slug, "is_public": "False"}
+            form = PostTextForm(data={**data, "is_room_only": "on"}, instance=post)
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertIn("is_room_only", PostTextForm(data=data, instance=post).errors)
+
+    def test_invalid_post_does_not_create_collectible_tags(self):
+        client = self._authorized_client(self.user)
+        url = reverse("compose_type", args=[Post.TYPE_POST])
+        data = {"is_public": "False", "text": "Draft", "collectible_tag_code": "🌷 Books"}
+        for tag in ("🌷 " + "a" * 75, "🌷 " + "щ" * 15, "🌷   "):
+            with self.subTest(tag=tag):
+                response = client.post(url, {**data, "title": "Title", "collectible_tag_code": tag})
+                self.assertIn("collectible_tag_code", response.context["form"].errors)
+
+        self.assertIn("title", client.post(url, data).context["form"].errors)
+        self.assertFalse(Tag.objects.filter(name="🌷 Books").exists())
+        self.assertEqual(client.post(url, {**data, "title": "Title"}).status_code, 302)
+        post = Post.objects.get(author=self.user)
+        self.assertEqual(Tag.objects.get(code=post.collectible_tag_code).name, "🌷 Books")
+
+    def test_event_reports_invalid_date_alongside_missing_fields(self):
+        response = self._authorized_client(self.user).post(
+            reverse("compose_type", args=[Post.TYPE_EVENT]), {"event_month": "2", "event_day": "31"},
+        )
+        errors = response.context["form"].errors
+        self.assertIn("event_day", errors)
+        self.assertIn("event_location", errors)
+        self.assertIn("is_public", errors)
+
+    def test_room_only_requires_a_room(self):
+        data = {"title": "Title", "text": "Text", "is_room_only": "on"}
+        self.assertIn("is_room_only", PostTextForm(data=data).errors)
+
+    def test_hidden_post_without_room_stays_off_feed(self):
+        post = self.creator.create_post(is_room_only=True, moderation_status=Post.MODERATION_APPROVED)
+        form = PostTextForm({"title": post.title, "text": "Updated", "is_public": "False"}, instance=post)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        post.refresh_from_db()
+        self.assertTrue(post.is_room_only)
+        self.assertIsNone(post.room_id)
+
+    def test_missing_pickers_preserve_post_settings_but_empty_values_clear_them(self):
+        room = Room.objects.create(slug="books", title="Books")
+        post = self.creator.create_post(room=room, is_room_only=True, collectible_tag_code="books")
+        data = {"title": post.title, "text": "Updated", "is_public": "False"}
+
+        for fields, expected in [
+            ({}, ("books", True, "books")),
+            ({"room": "", "collectible_tag_code": ""}, (None, False, None)),
+        ]:
+            form = PostTextForm({**data, **fields}, instance=post)
+            self.assertTrue(form.is_valid(), form.errors)
+            form.save()
+            post.refresh_from_db()
+            self.assertEqual((post.room_id, post.is_room_only, post.collectible_tag_code), expected)
+
+    def test_missing_coauthors_preserves_access_but_empty_selection_removes_it(self):
+        post = self.creator.create_post(coauthors=[self.user.slug])
+        data = {"title": post.title, "text": "Updated", "is_public": "False"}
+        invalid = PostTextForm({**data, "text": ""}, instance=post)
+        self.assertFalse(invalid.is_valid())
+        self.assertEqual(invalid["coauthors"].data, self.user.slug)
+
+        for fields, expected in [({}, [self.user.slug]), ({"coauthors": ""}, [])]:
+            form = PostTextForm({**data, **fields}, instance=post)
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual("coauthors" in form.changed_data, bool(fields))
+            form.save()
+            post.refresh_from_db()
+            self.assertEqual(post.coauthors, expected)
+
+    @patch("posts.forms.compose.parse_url_preview", return_value=None)
+    def test_link_preview_waits_for_valid_fields(self, preview):
+        data = {"url": "https://example.org/", "text": "Summary", "is_public": "False"}
+        self.assertIn("title", PostLinkForm(data).errors)
+        preview.assert_not_called()
+
+        form = PostLinkForm({**data, "title": "Title"})
+        self.assertTrue(form.is_valid(), form.errors)
+        preview.assert_called_once_with(data["url"])
+
+    def test_edit_public_request_makes_it_members_only(self):
+        post = self.creator.create_post(type=Post.TYPE_REQUEST, is_public=True)
+        form = PostRequestForm({"title": post.title, "text": "Updated"}, instance=post)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        post.refresh_from_db()
+        self.assertFalse(post.is_public)
+
+    def test_post_request_ignores_public_visibility(self):
+        form = PostRequestForm({"title": "Title", "text": "Text", "is_public": "True"})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.save(commit=False).is_public)
+
+    def test_edit_private_battle_preserves_visibility_and_announcement(self):
+        announcement = {"channel": {"message_id": 42}}
+        post = self.creator.create_post(
+            type=Post.TYPE_BATTLE, comment_count=settings.MAX_COMMENTS_FOR_DELETE_VS_CLEAR,
+            metadata={"is_announced_in_club_channel": announcement},
+        )
+        client = self._authorized_client(post.author)
+        data = {"side_a": "A", "side_b": "B", "text": "Updated"}
+        url = reverse("edit_post", args=[post.slug])
+
+        for payload in (data, {**data, "is_public": "True"}):
+            self.assertEqual(client.post(url, payload).status_code, 302)
+            post.refresh_from_db()
+            self.assertFalse(post.is_public)
+            self.assertEqual(post.metadata["is_announced_in_club_channel"], announcement)
+            self.assertEqual(post.metadata["battle"]["sides"]["a"]["name"], "A")
+
+        self.user.roles = [User.ROLE_MODERATOR]
+        self.user.save(update_fields=["roles"])
+        moderator = self._authorized_client(self.user)
+        self.assertEqual(moderator.post(url, {**data, "is_public": "True"}).status_code, 302)
+        post.refresh_from_db()
+        self.assertTrue(post.is_public)
 
     def test_compose_form_removes_author_but_keeps_other_coauthors(self):
         post = self.creator.create_post()

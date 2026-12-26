@@ -17,7 +17,6 @@ export default function SearchSelect({
     hint = "",
     error = "",
     loading = false,
-    className = "",
 }) {
     const input = useRef(null);
     const trigger = useRef(null);
@@ -25,7 +24,7 @@ export default function SearchSelect({
     const full = multiple && values.length >= maxItems;
 
     return (
-        <div className={`search-select ${className}`}>
+        <div className="search-select">
             <input type="hidden" name={name} value={values.map((item) => item.value).join(",")} />
             <Combobox
                 value={selected}
@@ -61,15 +60,7 @@ export default function SearchSelect({
                         )}
                         <ComboboxButton ref={trigger} hidden />
                         <div className="search-select-control">
-                            <div
-                                className={`search-select-entry${!multiple && selected?.image && !open ? " search-select-image-selected" : ""}`}
-                            >
-                                {!multiple && selected?.image && !open && (
-                                    <span className="search-select-selected">
-                                        <img className="search-select-avatar" src={selected.image} alt="" />
-                                        <span>{selected.label}</span>
-                                    </span>
-                                )}
+                            <div className="search-select-entry">
                                 <ComboboxInput
                                     ref={input}
                                     id={id}
@@ -77,7 +68,7 @@ export default function SearchSelect({
                                     autoComplete="off"
                                     autoCapitalize="none"
                                     spellCheck={false}
-                                    placeholder={full ? "Добавлено 10 соавторов" : placeholder}
+                                    placeholder={full ? `Добавлено ${maxItems} соавторов` : placeholder}
                                     value={open ? query : multiple ? "" : selected?.label || ""}
                                     onChange={(event) => onQueryChange(event.target.value)}
                                     onClick={() => {
@@ -115,12 +106,7 @@ export default function SearchSelect({
                                     disabled={full && !values.some((value) => value.value === item.value)}
                                     className="search-select-option"
                                 >
-                                    {item.emoji && (
-                                        <span className="search-select-icon">
-                                            {item.emoji}
-                                        </span>
-                                    )}
-                                    {!item.emoji && item.image && (
+                                    {item.image && (
                                         <img className="search-select-avatar" src={item.image} alt="" loading="lazy" />
                                     )}
                                     <span className="search-select-option-text">

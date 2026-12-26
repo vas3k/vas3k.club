@@ -9,7 +9,6 @@ export function createMarkdownEditor(element, options) {
         element,
         autoDownloadFontAwesome: false,
         spellChecker: false,
-        forceSync: true,
         status: false,
         tabSize: 4,
         inputStyle: mobile ? "contenteditable" : "textarea",
@@ -24,7 +23,9 @@ export function createMarkdownEditor(element, options) {
     }
 
     editor.codemirror.setOption("singleCursorHeightPerLine", false);
-    editor.codemirror.on("change", () => {
+    // Sync once per operation, even when indenting hundreds of lines.
+    editor.codemirror.on("changes", (cm) => {
+        cm.save();
         element.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
@@ -313,43 +314,100 @@ const columnButtons = [2, 3].map((count) => ({
     },
 }));
 
+function setupArticleTitle(title, cm, signal) {
+    title.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            cm.focus();
+        }
+    }, { signal });
+    title.addEventListener("input", () => {
+        if (title.value.includes("\n")) {
+            title.value = title.value.replace(/\n+/g, " ");
+        }
+    }, { signal });
+
+    if (!window.CSS?.supports?.("field-sizing: content")) {
+        const fit = () => {
+            title.style.height = "auto";
+            title.style.height = title.scrollHeight + "px";
+        };
+        fit();
+        title.addEventListener("input", fit, { signal });
+        window.addEventListener("resize", fit, { signal });
+    }
+}
+
 export function createFullMarkdownEditor(element) {
     const fileInputEl = document.createElement("input");
     fileInputEl.type = "file";
 
-    const isPost = Boolean(element.closest(".compose-form-text"));
+    const postField = element.closest(".compose-form-text");
     const uploadButton = {
-        name: isPost ? "image" : "upload-file",
-        className: isPost ? "fas fa-image" : "fa fa-paperclip",
+        name: "image",
+        className: "fas fa-image",
         title: "Загрузить картинку",
         action: () => fileInputEl.click(),
     };
     const editor = createMarkdownEditor(element, {
         autosave: { enabled: false },
-        unorderedListStyle: isPost ? "-" : "*",
-        toolbar: isPost ? [
+        unorderedListStyle: "-",
+        toolbar: postField?.classList.contains("compose-form-comment-template") ? false : [
             "heading", "bold", "italic", "strikethrough", "quote",
             "|",
-            uploadButton, linkButton, "unordered-list", tableButton, "code", spoilerButton,
-            "|",
-            ...columnButtons,
-        ] : [
-            "bold", "italic", "heading", "quote", "|",
-            "unordered-list", "link", "image", uploadButton, "code",
+            uploadButton, linkButton, "unordered-list",
+            ...(postField ? [tableButton, "code", spoilerButton, "|", ...columnButtons] : ["code"]),
         ],
     });
 
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    const sheet = element.closest(".article-sheet");
+    const title = sheet?.querySelector(".article-title");
+    if (title) setupArticleTitle(title, editor.codemirror, signal);
+
+    const cover = sheet?.querySelector(".article-image");
+    if (cover) {
+        const image = cover.querySelector("img");
+        const picker = cover.querySelector("input[type=file]");
+        const original = image.getAttribute("src");
+        const release = () => {
+            if (image.src.startsWith("blob:")) URL.revokeObjectURL(image.src);
+        };
+        signal.addEventListener("abort", release);
+        picker.addEventListener("change", () => {
+            release();
+            const file = picker.files[0];
+            image.hidden = !file && !original;
+            if (!image.hidden) image.src = file ? URL.createObjectURL(file) : original;
+        }, { signal });
+    }
+
+    const error = postField?.querySelector(".form-row-errors");
+    if (error) {
+        element.addEventListener("invalid", (event) => {
+            event.preventDefault();
+            error.hidden = false;
+            editor.codemirror.focus();
+        }, { signal });
+        element.addEventListener("input", () => {
+            error.hidden = Boolean(element.value.trim());
+        }, { signal });
+    }
+
     const detachUploads = attachUploads(element, fileInputEl, editor.codemirror);
-    const detachMentions = isPost && attachMentions(element, editor.codemirror);
+    const detachMentions = postField && attachMentions(element, editor.codemirror);
     const cleanup = editor.cleanup.bind(editor);
     editor.cleanup = () => {
-        if (detachMentions) detachMentions();
+        listeners.abort();
+        clearTimeout(restore);
+        detachMentions?.();
         detachUploads();
         cleanup();
     };
 
     // The browser can restore the textarea after CodeMirror initializes on back navigation.
-    setTimeout(() => {
+    const restore = setTimeout(() => {
         if (element.value && !editor.codemirror.getValue()) {
             editor.codemirror.setValue(element.value);
         }

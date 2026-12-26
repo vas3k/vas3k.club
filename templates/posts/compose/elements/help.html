@@ -1,0 +1,13 @@
+<aside id="editor-help" popover aria-labelledby="editor-help-title">
+    <button type="button" popovertarget="editor-help" aria-label="Закрыть">×</button>
+    <h2 id="editor-help-title">А как писать?</h2>
+    <ul class="editor-guides">
+        <li><a href="{{ settings.POSTING_GUIDE_URL }}" target="_blank" rel="noreferrer">Гайд по хорошему и плохому контенту в Клубе</a></li>
+        <li><a href="{{ settings.MARKDOWN_GUIDE_URL }}" target="_blank" rel="noreferrer">Шпаргалка по Markdown для постов и комментариев</a></li>
+        <li><a href="{{ settings.VALUES_GUIDE_URL }}" target="_blank" rel="noreferrer">Ценности</a> и <a href="{% url 'show_post' 'docs' 'about' %}#Pravila-Kluba" target="_blank" rel="noreferrer">правила Вастрик.Клуба</a></li>
+        <li><a href="{{ settings.MODERATION_GUIDE_URL }}" target="_blank" rel="noreferrer">Как модераторы Клуба смотрят на посты</a></li>
+    </ul>
+    <p><strong>По умолчанию пост попадает на главную.</strong> Если добавить комнату, пост дополнительно еще и попадёт в тематический чат — так его увидит больше людей. Галочка «Только для комнаты» скроет пост с главной — это удобно для анонсов локальных ивентов и сходок.</p>
+    <p><strong>Соавторы.</strong> Их имена появятся рядом с вашим в списке авторов. Соавторы могут видеть черновик и редактировать сам пост.</p>
+    <p><strong>Коллекционный тег.</strong> Можно придумать свой тег для поста или выбрать из существующих. Читатели смогут забрать его себе в профиль и получать уведомления по нему.</p>
+</aside>

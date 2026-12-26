@@ -1,4 +1,6 @@
-{% extends "layout.html" %}
+{% extends "posts/compose/editor.html" %}
+
+{% block format %}🗄️ Тред{% endblock %}
 
 {% block title %}
     {% if mode == "create" %}
@@ -8,71 +10,47 @@
     {% endif %}
 {% endblock %}
 
-{% block content %}
-    <div class="content compose">
-        {% if mode == "create" %}
-            <div class="content-header">Новый тред</div>
-        {% else %}
-            <div class="content-header">Редактируем тред</div>
-        {% endif %}
+{% block title_prefix %}<span>Тред:</span>{% endblock %}
 
-        {% if mode == "create" or form.instance.visibility == "draft" %}
-            <div class="content-description content-description-left">
-                <p>
-                    🗄 <strong>Тред — это пост с заранее заготовленным шаблоном комментария.</strong>
-                </p>
+{% block after_editor %}
+    <section class="block compose-form-comment-template compose-form-text">
+        <label class="article-section-title" for="{{ form.comment_template.id_for_label }}">
+            <i class="fas fa-comment-dots" aria-hidden="true"></i>
+            {{ form.comment_template.label }}
+        </label>
+        {{ form.comment_template }}
+        <div class="form-row-errors" role="alert" hidden>Заполни шаблон комментария.</div>
+        {{ form.comment_template.errors }}
+        <p>Обязательное поле. Шаблон появится в начале каждого нового комментария к треду. В ответах его не будет.</p>
+    </section>
+{% endblock %}
 
-                <p>
-                    ✍️ <strong>Используйте Markdown</strong> чтобы выделить заголовки и обозначить структуру ответа.
-                </p>
+{% block guidance %}
+    <h2>Как создать хороший тред</h2>
+    <p>
+        🗄️ <strong>Тред — это пост с заранее заготовленным шаблоном комментария.</strong>
+        Удобный способ собрать в одном месте опыт, рекомендации, истории и мнения множества клубней в едином формате.
+    </p>
 
-                <p>
-                    👮‍♀️ Автор треда <strong>должен удалять комментарии не по формату</strong>, иначе тред закроют. Касается только комментариев первого уровня.
-                </p>
-            </div>
-        {% endif %}
+    <p>
+        🎯 <strong>Объясните, что собираем и зачем.</strong>
+        Опишите тему треда, правила участия и какие комментарии вы ожидаете увидеть.
+    </p>
 
-        <div class="block compose-text">
-            <form action="." method="post" class="compose-form" enctype="multipart/form-data">
-                {% csrf_token %}
+    <p>
+        📝 <strong>Подготовьте шаблон комментария.</strong>
+        Он автоматически подставится каждому, кто захочет поучаствовать.
+        Используйте Markdown для оформления и постарайтесь обойтись несколькими простыми вопросами.
+    </p>
 
-                <div class="form-row compose-form-title">
-                    {{ form.title }}
-                    {% if form.title.errors %}<span class="form-row-errors">{{ form.title.errors }}</span>{% endif %}
-                </div>
+    <p>
+        🙋 <strong>Начните с себя.</strong>
+        Оставьте первый комментарий по собственному шаблону, чтобы показать остальным пример и заодно проверить, насколько удобно его заполнять.
+    </p>
 
-                <div class="form-row compose-form-text">
-                    <label for="{{ form.text.id_for_label }}" class="form-label">{{ form.text.label }}</label>
-                    {{ form.text }}
-                    {% if form.text.errors %}<span class="compose-form-errors">{{ form.text.errors }}</span>{% endif %}
-                    <span class="form-row-help form-row-help-wide">
-                        Можно использовать <a href="{{ settings.MARKDOWN_GUIDE_URL }}" target="_blank">Markdown</a>.
-                        Для загрузки картинок просто перетащите их в редактор.
-                    </span>
-                </div>
-
-                <div class="form-row compose-form-comment-template">
-                    <label for="{{ form.comment_template.id_for_label }}" class="form-label">{{ form.comment_template.label }}</label>
-                    {{ form.comment_template }}
-                    {% if form.comment_template.errors %}<span class="compose-form-errors">{{ form.comment_template.errors }}</span>{% endif %}
-                    <span class="form-row-help form-row-help-wide">
-                        Можно использовать <a href="{{ settings.MARKDOWN_GUIDE_URL }}" target="_blank">Markdown</a>.
-                        Для загрузки картинок просто перетащите их в редактор.
-                    </span>
-                </div>
-
-                {% include "posts/compose/elements/post_settings.html" with form=form %}
-
-                {% if form.non_field_errors %}
-                    <div class="form-row form-row-center">
-                        {% for error in form.non_field_errors %}
-                            <span class="form-row-errors">{{ error }}</span>
-                        {% endfor %}
-                    </div>
-                {% endif %}
-
-                {% include "posts/compose/elements/save_buttons.html" %}
-            </form>
-        </div>
-    </div>
+    <p>
+        👮 <strong>Автор треда отвечает за порядок в комментариях.</strong>
+        Удаляйте комментарии не по формату, иначе модераторы могут закрыть тред.
+        Это касается только комментариев первого уровня, в ответах можно свободно общаться.
+    </p>
 {% endblock %}

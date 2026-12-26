@@ -1,4 +1,6 @@
-{% extends "layout.html" %}
+{% extends "posts/compose/editor.html" %}
+
+{% block format %}📝 Пост{% endblock %}
 
 {% block title %}
     {% if mode == "create" %}
@@ -8,65 +10,40 @@
     {% endif %}
 {% endblock %}
 
-{% block content %}
-    <div class="content compose">
-        {% if mode == "create" %}
-            <div class="content-header">Новый пост</div>
-        {% else %}
-            <div class="content-header">Редактируем пост</div>
-        {% endif %}
+{% block guidance %}
+    <h2>Как написать хороший пост</h2>
+    <p>
+        💎 <strong>Хороший пост несёт личный опыт, инсайды и откровенность.</strong>
+        Расскажите, что вы попробовали, как оно устроено изнутри и что из этого вышло.
+    </p>
 
-        {% if mode == "create" or form.instance.visibility == "draft" %}
-            <div class="content-description content-description-left">
-                <p>
-                    💎️ <strong>Хороший пост несёт личный опыт, инсайды и откровенность.</strong> Почитайте наш <a href="{{ settings.POSTING_GUIDE_URL }}" rel="noreferrer" target="_blank">гайд по хорошему и плохому контенту</a>.
-                </p>
+    <p>
+        📰 <strong>Из заголовка должно быть понятно, о чём пост.</strong>
+        Избегайте кликбейта, загадок и абстрактных заголовков в стиле загадочной школьницы из ЖЖ.
+    </p>
 
-                <p>
-                    📚 <strong>Пишите искренне, не душните, не заумствуйте.</strong> Мы в Клубе ценим юмор, открытость и пользу.
-                </p>
+    <p>
+        🥩 <strong>Мы любим мясо.</strong>
+        Показывайте примеры, цифры, фотографии, рассказывайте о проблемах на пути и своих порой всратых решениях.
+        Даже факапы всегда интересны!
+    </p>
 
-                <p>
-                    ✍️ Пишите короткими предложениями. Делите текст на абзацы (два нажатия Enter, а не одно). Используйте списки, картинки и не игнорируйте пунктуацию.
-                </p>
+    <p>
+        📚 <strong>Пишите искренне, не душните, не заумствуйте.</strong>
+        Представьте, что рассказываете эту историю друзьям за ужином.
+    </p>
 
-                <p>
-                    🚨 Если пост <strong>потенциально может разжечь срач или затрагивает чувствительные темы</strong> — предупредите об этом и установите правила. Доброжелательная атмосфера коммьюнити — большой труд. Вы, как автор, тоже можете помочь: удалять агрессивные комментарии и тушить возгорания словами. Если ничего не помогает, не стесняйтесь звать на помощь @moderator
-                </p>
-            </div>
-        {% endif %}
+    <p>
+        ✍️ <strong>Оформляйте текст.</strong>
+        Делите текст на абзацы, используйте подзаголовки, списки и картинки. Так его будет легче читать!
+    </p>
 
-        <div class="block compose-text">
-            <form action="." method="post" class="compose-form" enctype="multipart/form-data">
-                {% csrf_token %}
+    <p>
+        ☝️ <strong>Не делите пост на части.</strong>
+        В Клубе любят лонгриды. Лучше одна законченная история, чем сериал с обещанием продолжения.
+    </p>
 
-                <div class="form-row compose-form-title">
-                    {{ form.title }}
-                    {% if form.title.errors %}<span class="form-row-errors">{{ form.title.errors }}</span>{% endif %}
-                </div>
-
-                <div class="form-row compose-form-text">
-                    <label for="{{ form.text.id_for_label }}" class="form-label">{{ form.text.label }}</label>
-                    {{ form.text }}
-                    {% if form.text.errors %}<span class="compose-form-errors">{{ form.text.errors }}</span>{% endif %}
-                    <span class="form-row-help form-row-help-wide">
-                        Можно использовать <a href="{{ settings.MARKDOWN_GUIDE_URL }}" target="_blank">Markdown</a>.
-                        Для загрузки картинок просто перетащите их в редактор.
-                    </span>
-                </div>
-
-                {% include "posts/compose/elements/post_settings.html" with form=form %}
-
-                {% if form.non_field_errors %}
-                    <div class="form-row form-row-center">
-                        {% for error in form.non_field_errors %}
-                            <span class="form-row-errors">{{ error }}</span>
-                        {% endfor %}
-                    </div>
-                {% endif %}
-
-                {% include "posts/compose/elements/save_buttons.html" %}
-            </form>
-        </div>
-    </div>
+    <p>
+        Читайте наш <strong><a href="{{ settings.POSTING_GUIDE_URL }}" rel="noreferrer" target="_blank">гайд по хорошему контенту</a></strong>.
+    </p>
 {% endblock %}

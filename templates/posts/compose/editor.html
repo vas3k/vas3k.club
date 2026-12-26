@@ -1,0 +1,151 @@
+{% extends "layout.html" %}
+{% load react %}
+
+{% block content %}
+    <div class="content compose article-editor article-{{ post_type }} article-{{ mode }}">
+        {% if mode == "create" and not form.errors and post_type != "intro" and post_type != "docs" %}
+            {% with guide_cookie="compose_guide_"|add:post_type %}
+                {% if settings.DEBUG or guide_cookie not in request.COOKIES %}
+                    <aside class="block article-rules">
+                        {% block guidance %}{% endblock %}
+                        <button type="button" class="button"
+                                onclick="{% if not settings.DEBUG %}document.cookie = '{{ guide_cookie|escapejs }}=1; Path={% url 'compose' %}; Max-Age=31536000; SameSite=Lax'; {% endif %}this.parentElement.remove()">
+                            ✅ Я понял
+                        </button>
+                    </aside>
+                {% endif %}
+            {% endwith %}
+        {% endif %}
+
+        <form action="." method="post" class="compose-form" enctype="multipart/form-data">
+            {% csrf_token %}
+            {% if form.errors %}
+                <div class="block" role="alert">
+                    <strong>Проверьте поля</strong>
+                    <ul>
+                        {% for field in form %}
+                            {% if field.errors %}<li><a href="#{{ field.auto_id }}_error">{{ field.label }}</a></li>{% endif %}
+                        {% endfor %}
+                    </ul>
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+            <div class="article-sheet">
+                <div class="block">
+                    <div class="article-bar">
+                        <strong>{% block format %}{% endblock %}</strong>
+                        {% if form.room %}
+                            {% react "RoomSelect" name=form.room.html_name id=form.room.id_for_label rooms=form.room.field.queryset|room_options initial_value=form.instance.room_id|default:"" room_only=form.instance.is_room_only only_name=form.is_room_only.html_name %}
+                        {% endif %}
+                        <button type="button" class="article-help" popovertarget="editor-help">
+                            <i class="far fa-question-circle"></i> А как писать?
+                        </button>
+                    </div>
+                    {{ form.room.errors }} {{ form.is_room_only.errors }}
+                    {% block before_title %}{% endblock %}
+                    {% if post_type == "link" %}
+                        </div>
+                        <div class="block">
+                    {% endif %}
+                    {% if form.title %}
+                        <label class="article-heading" for="{{ form.title.id_for_label }}">
+                            <span class="article-title-prefix">{% block title_prefix %}{% endblock %}</span>
+                            <textarea class="article-title" rows="1" name="{{ form.title.html_name }}" id="{{ form.title.id_for_label }}"
+                                      {% if form.title.errors %}aria-invalid="true" aria-describedby="{{ form.title.auto_id }}_error"{% endif %}
+                                      aria-label="{{ form.title.label }}" placeholder="{{ form.title.field.widget.attrs.placeholder }}" required
+                                      maxlength="{{ form.title.field.max_length }}">{{ form.title.value|default_if_none:"" }}</textarea>
+                        </label>
+                        <script>
+                            // Align the prefix before the Markdown editor loads. Only the first line needs an indent.
+                            {
+                                const field = document.currentScript.previousElementSibling.querySelector("textarea");
+                                const line = field.previousElementSibling;
+                                const prefix = line.firstElementChild;
+                                if (prefix) {
+                                    const sync = () => { line.dataset.title = field.value || field.placeholder; };
+                                    const align = () => { field.style.textIndent = prefix.getBoundingClientRect().width + "px"; };
+                                    sync();
+                                    field.addEventListener("input", sync);
+                                    new ResizeObserver(align).observe(line);
+                                    document.fonts.ready.then(align);
+                                }
+                            }
+                        </script>
+                        {{ form.title.errors }}
+                    {% endif %}
+                    {% block fields %}{% endblock %}
+                    {% if post_type == "event" or post_type == "project" or post_type == "battle" %}
+                        </div>
+                        <div class="block">
+                        <label class="article-section-title" for="{{ form.text.id_for_label }}">
+                            <i class="fas fa-align-left" aria-hidden="true"></i>
+                            {% block description_title %}{% endblock %}
+                        </label>
+                    {% else %}
+                        <label for="{{ form.text.id_for_label }}" hidden>{{ form.text.label }}</label>
+                    {% endif %}
+                    <div class="compose-form-text">
+                        {{ form.text }}
+                        <div class="form-row-errors" role="alert" hidden>Добавь текст поста.</div>
+                        {{ form.text.errors }}
+                    </div>
+                    {% block after_text %}{% endblock %}
+                </div>
+            </div>
+
+            {% block after_editor %}{% endblock %}
+
+            {% if form.coauthors %}
+                <details class="block post-option post-option-authors" {% if form.coauthors.value or form.coauthors.errors %}open{% endif %}>
+                    <summary class="article-section-title">
+                        <i class="fas fa-user-friends" aria-hidden="true"></i>
+                        Соавторы
+                        <i class="fas fa-chevron-down"></i>
+                    </summary>
+                    <div class="post-option-body">
+                        <label for="{{ form.coauthors.id_for_label }}">
+                            Пишете пост вместе? Добавьте соавторов по имени или нику.
+                            Их имена появятся в списке авторов, и они смогут редактировать пост.
+                        </label>
+                        {% if form.is_bound %}
+                            {% react "CoauthorsSelect" id=form.coauthors.html_name search_url="/search/users.json?q=" exclude_slug=form.instance.author.slug|default:me.slug initial_slugs=form.coauthors.data|default:"" %}
+                        {% else %}
+                            {% react "CoauthorsSelect" id=form.coauthors.html_name search_url="/search/users.json?q=" exclude_slug=form.instance.author.slug|default:me.slug initial_users=form.instance.coauthors_with_details|coauthors_options %}
+                        {% endif %}
+                        {{ form.coauthors.errors }}
+                    </div>
+                </details>
+            {% endif %}
+
+            {% if form.collectible_tag_code %}
+                <details class="block post-option post-option-tag" {% if form.collectible_tag_code.value or form.collectible_tag_code.errors %}open{% endif %}>
+                    <summary class="article-section-title">
+                        <i class="fas fa-tag" aria-hidden="true"></i>
+                        Коллекционный тег
+                        <i class="fas fa-chevron-down"></i>
+                    </summary>
+                    <div class="post-option-body">
+                        <label for="{{ form.collectible_tag_code.id_for_label }}">
+                            Коллекционный тег объединяет посты на одну тему. По нему читатели найдут похожие посты,
+                            а подписчики тега получат уведомление о публикации.
+                        </label>
+                        {% react "TagSelect" initial_value=form.collectible_tag_code.value|default_if_none:"" id=form.collectible_tag_code.html_name search_url="/search/tags.json?group=collectible&prefix=" %}
+                        {{ form.collectible_tag_code.errors }}
+                    </div>
+                </details>
+            {% endif %}
+
+            <section class="block article-settings">
+                {% block publication %}
+                    {% block settings %}
+                        {% include "posts/compose/elements/post_settings.html" %}
+                        {{ form.is_public.errors }}
+                    {% endblock %}
+                    {% include "posts/compose/elements/save_buttons.html" %}
+                {% endblock %}
+            </section>
+        </form>
+
+        {% include "posts/compose/elements/help.html" %}
+    </div>
+{% endblock %}

@@ -19,6 +19,17 @@ class ProjectDraftTest(TestCase):
             "is_public": "True",
         }
 
+    @patch("common.forms.upload_image_multipart", return_value=None)
+    def test_failed_image_upload_keeps_existing_project_image(self, upload):
+        image = "https://example.com/project.png"
+        post = Post.objects.create(author=self.user, type=Post.TYPE_PROJECT, image=image, **self.data)
+        response = self.client.post(reverse("edit_post", args=[post.slug]), {
+            **self.data, "image": SimpleUploadedFile("broken.png", b"broken"),
+        })
+        self.assertIn("image", response.context["form"].errors)
+        post.refresh_from_db()
+        self.assertEqual(post.image, image)
+
     @patch("common.forms.upload_image_multipart", return_value="https://example.com/project.png")
     def test_short_project_can_be_saved_and_previewed_as_draft(self, upload):
         for action in ["", "preview"]:
