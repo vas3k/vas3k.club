@@ -54,7 +54,7 @@
 
     .compose-format {
         display: grid;
-        grid-template-columns: auto 1fr auto;
+        grid-template-columns: auto 1fr;
         align-items: center;
         gap: 18px;
         margin: 0;
@@ -87,11 +87,6 @@
             line-height: 1;
         }
 
-        .compose-format i {
-            font-size: clamp(32px, 4vw, 44px);
-            opacity: .4;
-        }
-
         .compose-format-post strong {
             font-size: 30px;
         }
@@ -105,17 +100,6 @@
             color: var(--article-muted);
             outline: 3px solid var(--text-color);
             box-shadow: 0 3px 4px rgb(0 0 0 / 10%), 0 12px 24px rgb(0 0 0 / 16%);
-        }
-    }
-
-    @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-        .compose-format i {
-            transition: transform .2s ease-out, opacity .2s ease-out;
-        }
-
-        .compose-format:hover i {
-            transform: scale(1.12);
-            opacity: .75;
         }
     }
 
