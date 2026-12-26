@@ -113,7 +113,7 @@ class SubscriptionNotificationTest(TestCase):
             clock.today.return_value = date(2027, 6, day)
             call_command("send_subscription_notifications", production=True, stage="final")
 
-        kick.assert_called_once_with(user, is_permanent=False)
+        kick.assert_called_once_with(user, is_permanent=False, notify_admins=False)
 
     @patch(f"{COMMAND}.ban_user_in_all_chats")
     @patch(f"{COMMAND}.send_telegram_message")
@@ -137,7 +137,7 @@ class SubscriptionNotificationTest(TestCase):
 
         send_email.assert_not_called()
         send_telegram.assert_not_called()
-        ban_user.assert_called_once_with(user, is_permanent=False)
+        ban_user.assert_called_once_with(user, is_permanent=False, notify_admins=False)
 
     @patch(f"{COMMAND}.ban_user_in_all_chats")
     @patch(f"{COMMAND}.send_telegram_message")

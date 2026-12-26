@@ -101,7 +101,7 @@ class Command(BaseCommand):
             if stage.get("remove_from_chats"):
                 if production:
                     self.stdout.write(f"Removing {user.email} from Telegram chats...")
-                    ban_user_in_all_chats(user, is_permanent=False)
+                    ban_user_in_all_chats(user, is_permanent=False, notify_admins=False)
                 continue
 
             context = {

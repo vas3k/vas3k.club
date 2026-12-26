@@ -34,7 +34,8 @@ class TestRoomsHelpers(TestCase):
         mock_bot.ban_chat_member.assert_not_called()
 
     @patch("rooms.helpers.bot")
-    def test_ban_user_kicks_user_for_non_permanent(self, mock_bot):
+    @patch("rooms.helpers.notify_admins_on_chat_ban")
+    def test_ban_user_kicks_user_for_non_permanent(self, notify, mock_bot):
         user = _create_user("room_tg_user", telegram_id="123")
         Room.objects.create(
             slug="room-chat-1",
@@ -51,6 +52,7 @@ class TestRoomsHelpers(TestCase):
         before = datetime.utcnow()
         ban_user_in_all_chats(user=user, is_permanent=False)
         after = datetime.utcnow()
+        notify.assert_called_once_with(user, ["Room Chat"], False)
 
         mock_bot.get_chat_member.assert_called_once_with("999", "123")
         mock_bot.ban_chat_member.assert_called_once()
@@ -58,6 +60,12 @@ class TestRoomsHelpers(TestCase):
         self.assertEqual(args[:2], ("999", "123"))
         self.assertGreaterEqual(kwargs["until_date"], before + timedelta(minutes=5))
         self.assertLessEqual(kwargs["until_date"], after + timedelta(minutes=5))
+
+        notify.reset_mock()
+        mock_bot.ban_chat_member.reset_mock()
+        ban_user_in_all_chats(user=user, is_permanent=False, notify_admins=False)
+        mock_bot.ban_chat_member.assert_called_once()
+        notify.assert_not_called()
         mock_bot.unban_chat_member.assert_not_called()
         mock_bot.promote_chat_member.assert_not_called()
 

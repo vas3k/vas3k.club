@@ -31,7 +31,7 @@ def get_user_chats(user: User) -> list[Room]:
     return chats
 
 
-def ban_user_in_all_chats(user: User, is_permanent=True):
+def ban_user_in_all_chats(user: User, is_permanent=True, *, notify_admins=True):
     if not user.telegram_id:
         log.warning(f"User {user.slug} has no telegram_id, can't ban")
         return
@@ -90,7 +90,7 @@ def ban_user_in_all_chats(user: User, is_permanent=True):
                     until_date=until_date,
                 )
                 if is_ok:
-                    if was_member:
+                    if notify_admins and was_member:
                         banned_chats.append(room.title)
                     log.info(f"User {user.slug} banned in chat {room.slug}")
         except TelegramError as ex:
