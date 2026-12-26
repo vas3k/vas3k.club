@@ -15,6 +15,8 @@ A subscription activation grants membership time. An invite links a payment to a
 
 A new member submits a profile and intro for [review](moderation.md). Submission also refreshes their map data. A rejected member can revise the intro. Keep authentication, intro and renewal paths reachable when normal content access is restricted. Renewing paid time and approving an intro affect separate fields.
 
+[Subscription notifications](../../payments/management/commands/send_subscription_notifications.py) run daily. Remind eligible members 14 days before expiry and on expiry. Keep chat access for four calendar months, clamping to the last day of shorter months. Send the final reminder by email and Telegram three calendar months after expiry only if Telegram confirms at least one current chat membership. List chats starting with one for this reminder and three for the expiry notice. Recheck the current expiry at each stage. Skip recurring subscriptions and Patreon. Removal is a temporary kick, not a permanent ban.
+
 ## Profiles and discovery
 
 Members use the people directory to find others by location and interests and ask for help. Direct recruiting to hiring threads and relevant chats. Respect profile visibility and keep private notes scoped to their writer. Following and muting are directional. [People guide](https://vas3k.club/post/2584/)

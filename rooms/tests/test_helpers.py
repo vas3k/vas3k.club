@@ -152,7 +152,12 @@ class TestRoomsHelpers(TestCase):
         Room.objects.create(slug="room-b", title="Room B", color="#222222", chat_id="2")
         Room.objects.create(slug="room-c", title="Room C", color="#333333", chat_id="3")
 
+        Room.objects.create(slug="room-d", title="Room D", color="#444444", chat_id="4")
+
         def get_chat_member(chat_id, telegram_id):
+            if chat_id == "4":
+                return SimpleNamespace(status="restricted", is_member=False)
+
             statuses = {
                 "1": "member",
                 "2": "left",

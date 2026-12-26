@@ -19,25 +19,25 @@ STAGES = (
         "name": "about_to_expire",
         "subject": "Ваша клубная карта скоро истечёт 😱",
         "template": "payments/subscription/about_to_expire.md",
-        "expiration_day": lambda: date.today() + timedelta(days=14),
+        "offset": relativedelta(days=-14),
     },
     {
         "name": "expire",
-        "subject": "Ваша подписка закончилась ☠️",
+        "subject": "Ваша подписка на Клуб закончилась ☠️",
         "template": "payments/subscription/expired.md",
-        "expiration_day": lambda: date.today(),
+        "offset": relativedelta(),
         "include_chats": True,
     },
-    # {
-    #     "name": "last_call",
-    #     "subject": "Пока! из Клуба",
-    #     "template": "payments/subscription/last_call.md",
-    #     "expiration_day": lambda: date.today() - relativedelta(months=2) + timedelta(weeks=1),
-    #     "include_chats": True,
-    # },
+    {
+        "name": "last_call",
+        "subject": "Если надумаете вернуться в Клуб 🖤",
+        "template": "payments/subscription/last_call.md",
+        "offset": relativedelta(months=3),
+        "include_chats": True,
+    },
     {
         "name": "final",
-        "expiration_day": lambda: date.today() - relativedelta(months=2),
+        "offset": relativedelta(months=4),
         "remove_from_chats": True,
     },
 )
@@ -59,27 +59,40 @@ class Command(BaseCommand):
         selected = options.get("stage")
         stages = [stage for stage in STAGES if not selected or stage["name"] == selected]
 
+        today = date.today()
         for stage in stages:
             self.stdout.write(f"=== {stage['name']} ===")
-            self.send_stage(stage, production=production)
+
+            if not production:
+                users = User.objects.filter(
+                    email__in=settings.ADMINS,
+                    telegram_id__isnull=False,
+                )
+            else:
+                offset = stage["offset"]
+                first = last = today - offset
+
+                # A shorter month can combine several expiry dates or leave a day with no matches.
+                if first + offset != today:
+                    continue
+
+                if offset.months and today == today + relativedelta(day=31):
+                    last = first + relativedelta(day=31)
+
+                day_start = datetime.combine(first, time.min)
+                day_end = datetime.combine(last + timedelta(days=1), time.min)
+                users = User.objects.filter(
+                    membership_expires_at__gte=day_start,
+                    membership_expires_at__lt=day_end,
+                    moderation_status=User.MODERATION_STATUS_APPROVED,
+                    deleted_at__isnull=True,
+                ).exclude(membership_platform_type=User.MEMBERSHIP_PLATFORM_PATREON)
+
+            self.send_stage(stage, users, production)
 
         self.stdout.write("Done 🥙")
 
-    def send_stage(self, stage, production):
-        if not production:
-            users = User.objects.filter(
-                email__in=settings.ADMINS,
-                telegram_id__isnull=False,
-            )
-        else:
-            day_start = datetime.combine(stage["expiration_day"](), time.min)
-            users = User.objects.filter(
-                membership_expires_at__gte=day_start,
-                membership_expires_at__lt=day_start + timedelta(days=1),
-                moderation_status=User.MODERATION_STATUS_APPROVED,
-                deleted_at__isnull=True,
-            ).exclude(membership_platform_type=User.MEMBERSHIP_PLATFORM_PATREON)
-
+    def send_stage(self, stage, users, production):
         for user in users:
             if user.membership_platform_data and user.membership_platform_data.get("recurrent"):
                 self.stdout.write(f"User {user.email} has recurrent subscription, skipping...")
@@ -96,9 +109,10 @@ class Command(BaseCommand):
                 "settings": settings,
             }
             if stage.get("include_chats"):
-                rooms = get_user_chats(user)
-                if len(rooms) >= 3:
-                    context["rooms"] = rooms
+                context["rooms"] = get_user_chats(user)
+
+                if stage["name"] == "last_call" and not context["rooms"]:
+                    continue
 
             if not user.is_email_unsubscribed:
                 self.stdout.write(f"Sending email to {user.email}...")

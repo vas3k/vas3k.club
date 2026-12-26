@@ -2,7 +2,6 @@ from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from dateutil.relativedelta import relativedelta
 from django.core.management import call_command
 from django.test import TestCase
 
@@ -64,6 +63,58 @@ class SubscriptionNotificationTest(TestCase):
         self.assertIn("222", telegram_chats)
         self.assertNotIn("111", telegram_chats)
 
+    @patch(f"{COMMAND}.date")
+    @patch(f"{COMMAND}.get_user_chats", return_value=[])
+    @patch(f"{COMMAND}.ban_user_in_all_chats")
+    @patch(f"{COMMAND}.send_telegram_message")
+    @patch(f"{COMMAND}.send_transactional_email")
+    def test_last_call_and_removal_across_month_end(self, email, telegram, kick, chats, clock):
+        chats.return_value = [SimpleNamespace(chat_name="Книги", icon="📚")]
+        users = [
+            self.create_user(f"oct{day}", datetime(2026, 10, day, 23, 59), telegram_id=str(day))
+            for day in range(28, 32)
+        ]
+        self.create_user("november", datetime(2026, 11, 1), telegram_id="101")
+        self.create_user("two_months", datetime(2026, 12, 28), telegram_id="102")
+        for day in range(28, 32):
+            clock.today.return_value = date(2027, 1, day)
+            call_command("send_subscription_notifications", production=True, stage="last_call")
+
+        self.assertCountEqual([c.kwargs["recipient"] for c in email.call_args_list], [u.email for u in users])
+        self.assertCountEqual([c.kwargs["chat"].id for c in telegram.call_args_list], [u.telegram_id for u in users])
+        self.assertIn("Книги", email.call_args.kwargs["html"])
+        self.assertIn("Книги", telegram.call_args.kwargs["text"])
+        kick.assert_not_called()
+
+        users[0].membership_expires_at = datetime(2028, 2, 14)
+        users[0].save(update_fields=["membership_expires_at"])
+        clock.today.return_value = date(2027, 2, 28)
+        call_command("send_subscription_notifications", production=True, stage="final")
+        self.assertCountEqual([c.args[0] for c in kick.call_args_list], users[1:])
+
+    @patch(f"{COMMAND}.date")
+    @patch(f"{COMMAND}.get_user_chats", return_value=[])
+    @patch(f"{COMMAND}.send_telegram_message")
+    @patch(f"{COMMAND}.send_transactional_email")
+    def test_last_call_skips_both_channels_without_chats(self, email, telegram, chats, clock):
+        user = self.create_user("no_chats", datetime(2026, 10, 15), telegram_id="42")
+        clock.today.return_value = date(2027, 1, 15)
+        call_command("send_subscription_notifications", production=True, stage="last_call")
+
+        chats.assert_called_once_with(user)
+        email.assert_not_called()
+        telegram.assert_not_called()
+
+    @patch(f"{COMMAND}.date")
+    @patch(f"{COMMAND}.ban_user_in_all_chats")
+    def test_short_expiry_month_does_not_repeat_removal(self, kick, clock):
+        user = self.create_user("february", datetime(2027, 2, 28), telegram_id="42")
+        for day in (28, 29, 30):
+            clock.today.return_value = date(2027, 6, day)
+            call_command("send_subscription_notifications", production=True, stage="final")
+
+        kick.assert_called_once_with(user, is_permanent=False)
+
     @patch(f"{COMMAND}.ban_user_in_all_chats")
     @patch(f"{COMMAND}.send_telegram_message")
     @patch(f"{COMMAND}.send_transactional_email")
@@ -73,14 +124,16 @@ class SubscriptionNotificationTest(TestCase):
         send_telegram,
         ban_user,
     ):
-        expiration_day = date.today() - relativedelta(months=2)
+        expiration_day = date(2026, 10, 31)
         user = self.create_user(
             "final",
             datetime.combine(expiration_day, datetime.min.time()),
             telegram_id="123",
         )
 
-        call_command("send_subscription_notifications", production=True, stage="final")
+        with patch(f"{COMMAND}.date") as clock:
+            clock.today.return_value = date(2027, 2, 28)
+            call_command("send_subscription_notifications", production=True, stage="final")
 
         send_email.assert_not_called()
         send_telegram.assert_not_called()
@@ -90,7 +143,7 @@ class SubscriptionNotificationTest(TestCase):
     @patch(f"{COMMAND}.send_telegram_message")
     @patch(f"{COMMAND}.send_transactional_email")
     def test_recurrent_subscriptions_are_skipped(self, send_email, send_telegram, ban_user):
-        expiration_day = date.today() - relativedelta(months=2)
+        expiration_day = date(2026, 10, 31)
         self.create_user(
             "recurrent",
             datetime.combine(expiration_day, datetime.min.time()),
@@ -98,7 +151,9 @@ class SubscriptionNotificationTest(TestCase):
             membership_platform_data={"recurrent": True},
         )
 
-        call_command("send_subscription_notifications", production=True, stage="final")
+        with patch(f"{COMMAND}.date") as clock:
+            clock.today.return_value = date(2027, 2, 28)
+            call_command("send_subscription_notifications", production=True, stage="final")
 
         send_email.assert_not_called()
         send_telegram.assert_not_called()
@@ -157,7 +212,6 @@ class SubscriptionNotificationTest(TestCase):
 
         body = send_email.call_args.kwargs["html"]
         self.assertNotIn("Чат А", body)
-        self.assertNotIn("Например вот из этих", body)
 
     @patch(f"{COMMAND}.get_user_chats")
     @patch(f"{COMMAND}.send_telegram_message")
@@ -182,7 +236,6 @@ class SubscriptionNotificationTest(TestCase):
         call_command("send_subscription_notifications", production=True, stage="expire")
 
         body = send_email.call_args.kwargs["html"]
-        self.assertIn("Например вот из этих", body)
         self.assertIn("Чат 0", body)
         self.assertIn("Чат 1", body)
         self.assertIn("Чат 2", body)

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.template import loader, TemplateDoesNotExist
 
 from authn.models.session import Code
@@ -12,7 +13,7 @@ def send_registration_email(user: User):
     send_transactional_email(
         recipient=user.email,
         subject=f"Ваша Клубная Карта 🪪",
-        html=registration_template.render({"user": user}),
+        html=registration_template.render({"user": user, "settings": settings}),
         tags=["registration"]
     )
 
@@ -22,7 +23,7 @@ def send_renewal_email(user: User):
     send_transactional_email(
         recipient=user.email,
         subject=f"Ваша подписка стала еще длиннее!",
-        html=renewal_template.render({"user": user}),
+        html=renewal_template.render({"user": user, "settings": settings}),
         tags=["renewal"]
     )
 

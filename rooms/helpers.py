@@ -21,7 +21,9 @@ def get_user_chats(user: User) -> list[Room]:
     for room in Room.objects.filter(chat_id__isnull=False):
         try:
             chat_member = bot.get_chat_member(room.chat_id, user.telegram_id)
-            if chat_member and chat_member.status in ACTIVE_CHAT_MEMBER_STATUSES:
+            if chat_member and chat_member.status in ACTIVE_CHAT_MEMBER_STATUSES and (
+                chat_member.status != "restricted" or chat_member.is_member
+            ):
                 chats.append(room)
         except TelegramError as ex:
             log.warning(f"Failed to get user {user.slug} in chat {room.slug}: {ex}")
