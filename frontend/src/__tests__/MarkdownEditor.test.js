@@ -39,6 +39,36 @@ function openPost() {
     return editor.codemirror;
 }
 
+it("keeps image previews across redraws and unrelated edits while images are loading", () => {
+    const cm = openPost();
+    cm.setValue([image, image, "text"].join("\n"));
+    const previews = () => [0, 1].map(line => cm.lineInfo(line).widgets[0].node.querySelector("img"));
+    const original = previews();
+    expect(original.map(img => img.src)).toEqual([url, url]);
+    cm.refresh();
+    cm.replaceRange("!", { line: 2, ch: 4 });
+    original[0].dispatchEvent(new Event("load"));
+    original[1].dispatchEvent(new Event("error"));
+    original.forEach((img, i) => expect(previews()[i]).toBe(img));
+    expect(cm.getWrapperElement().querySelector("[data-img-src]")).toBeNull();
+});
+
+it.each([2, 3])("only shows one preview per image in %i columns", count => {
+    const cm = openPost();
+    const lines = ["{".repeat(count), image, image, "}".repeat(count)];
+    cm.setValue([...lines, "```markdown", ...lines, "```"].join("\n"));
+    const widgets = () => {
+        const nodes = [];
+        cm.eachLine(line => line.widgets?.forEach(widget => nodes.push(widget.node)));
+        return nodes;
+    };
+    expect(widgets()).toHaveLength(1);
+    expect(widgets()[0].classList.contains(`text-columns-${count}`)).toBe(true);
+    expect(widgets()[0].querySelectorAll("img")).toHaveLength(2);
+    cm.replaceRange("", { line: 3, ch: 0 }, { line: 3, ch: count });
+    expect(widgets().map(node => node.className)).toEqual(["editor-image-preview", "editor-image-preview"]);
+});
+
 it.each([false, true])("completes a post mention at the cursor (mobile %s)", async (mobile) => {
     document.body.dataset.usersUrl = "/users.json";
     vi.stubGlobal("matchMedia", () => ({ matches: mobile }));

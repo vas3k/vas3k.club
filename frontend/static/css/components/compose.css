@@ -93,26 +93,27 @@
         transform: scale(1);
     }
 
-    .CodeMirror .editor-column-image span[data-img-src]::after {
-        display: none;
-    }
-
     .CodeMirror .text-columns img {
         display: block;
         width: 100%;
         border-radius: 8px;
     }
 
-    .CodeMirror span[data-img-src] {
-        --width: 100% !important;
+    .CodeMirror .editor-image-preview {
+        container-type: inline-size;
     }
 
-    @media only screen and (min-width: 800px) {
-        .CodeMirror span[data-img-src]::after {
-            padding-top: min(var(--height), 100%);
-            background-position: center;
+        .CodeMirror .editor-image-preview img {
+            display: block;
+            max-width: 100%;
+            margin: auto;
         }
-    }
+
+        @media (min-width: 800px) {
+            .CodeMirror .editor-image-preview img {
+                max-height: 100cqw;
+            }
+        }
 
     .compose-vs {
         display: inline-block;
