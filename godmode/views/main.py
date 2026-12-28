@@ -5,7 +5,7 @@ from django.core.paginator import Paginator
 from authn.decorators.auth import require_auth
 from club.exceptions import AccessDenied
 from godmode.config import ADMIN, ITEMS_PER_PAGE
-from godmode.filters import apply_filters, get_filterable_fields, FILTER_OPERATORS
+from godmode.filters import apply_filters, FILTER_OPERATORS
 
 
 @require_auth
@@ -35,24 +35,18 @@ def godmode_list_model(request, model_name):
                        f"это могут делать только админы с ролями: {', '.join(admin_model.list_roles)}.",
         })
 
-    # Get pagination parameters
+    columns = admin_model.get_list_fields()
     page = request.GET.get("page", 1)
-
-    # Get filter parameters
     filter_field = request.GET.get("filter_field", "")
     filter_operator = request.GET.get("filter_operator", "")
     filter_value = request.GET.get("filter_value", "")
-
-    # Get sorting parameters
     sort_field = request.GET.get("sort_field", "")
     sort_direction = request.GET.get("sort_direction", "")
 
-    # Get all objects with pagination
-    queryset = admin_model.model.objects.all()
-
-    # Apply filters and sorting using the filters module
-    queryset = apply_filters(queryset, admin_model.model, filter_field, filter_operator, filter_value, sort_field, sort_direction)
-
+    queryset = apply_filters(
+        admin_model.model.objects.all(), columns,
+        filter_field, filter_operator, filter_value, sort_field, sort_direction,
+    )
     paginator = Paginator(queryset, ITEMS_PER_PAGE)
 
     try:
@@ -60,19 +54,11 @@ def godmode_list_model(request, model_name):
     except:
         page_obj = paginator.page(1)
 
-    # Extract model fields for table columns
-    columns = admin_model.get_list_fields()
-    primary_key_field = admin_model.model._meta.pk.name
-
-    # Get available fields for filtering
-    filters = get_filterable_fields(admin_model.model)
-
     return render(request, "godmode/list.html", {
         "admin": ADMIN,
         "admin_model": admin_model,
         "columns": columns,
         "items": page_obj,
-        "filters": filters,
         "filter_operators": FILTER_OPERATORS,
         "current_filters": {
             "field": filter_field,
@@ -83,7 +69,7 @@ def godmode_list_model(request, model_name):
             "field": sort_field,
             "direction": sort_direction,
         },
-        "primary_key_field": primary_key_field,
+        "primary_key_field": admin_model.model._meta.pk.name,
         "show_create_button": admin_model.has_create_access(request.me),
     })
 

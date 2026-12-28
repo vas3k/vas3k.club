@@ -31,9 +31,10 @@
                 <input type="hidden" name="sort_direction" value="{{ current_sort.direction }}">
 
                 <select name="filter_field" class="godmode-filters-field">
-                    {% for field in filters %}
-                        <option value="{{ field.value }}" {% if current_filters.field == field.value %}selected{% endif %}>
-                            {{ field.label }}
+                    <option value="">Любое поле</option>
+                    {% for column in columns %}
+                        <option value="{{ column.name }}" {% if current_filters.field == column.name %}selected{% endif %}>
+                            {{ column.display_name }}
                         </option>
                     {% endfor %}
                 </select>

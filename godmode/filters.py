@@ -1,5 +1,8 @@
-from django.db.models import Q
+from django.core.exceptions import FieldError, ValidationError
 from django.db import models
+from django.db.models import Q
+
+from club.exceptions import BadRequest
 
 
 FILTER_OPERATORS = [
@@ -12,90 +15,41 @@ FILTER_OPERATORS = [
 ]
 
 
-def apply_filters(queryset, model, filter_field, filter_operator, filter_value, sort_field=None, sort_direction=None):
-    """
-    Apply filters and sorting to a queryset.
-    """
-    if filter_value:
-        if filter_field == "" or filter_field == "any":
-            queryset = apply_any_field_filter(queryset, model, filter_value)
-        else:
-            queryset = apply_field_filter(queryset, model, filter_field, filter_operator, filter_value)
+def apply_filters(queryset, columns, filter_field, filter_operator, filter_value, sort_field, sort_direction):
+    fields = {column.name: column.model_field for column in columns}
 
-    # Apply sorting
+    if filter_field not in ("", "any") and filter_field not in fields:
+        raise BadRequest(message="Нельзя фильтровать по этому полю.")
+
+    if sort_field and sort_field not in fields:
+        raise BadRequest(message="Нельзя сортировать по этому полю.")
+
+    if filter_value and filter_field in ("", "any"):
+        query = Q()
+
+        for field in fields.values():
+            if isinstance(field, (models.CharField, models.TextField, models.IntegerField, models.DecimalField,
+                                  models.FloatField, models.DateField, models.BooleanField)):
+                query |= Q(**{f"{field.name}__icontains": filter_value})
+
+        queryset = queryset.filter(query) if query else queryset.none()
+    elif filter_value:
+        field = fields[filter_field]
+        lookup = next((op["lookup"] for op in FILTER_OPERATORS if op["value"] == filter_operator), None)
+
+        if not lookup:
+            raise BadRequest(message="Выберите условие фильтра.")
+
+        if filter_operator == "=" and not isinstance(field, (models.CharField, models.TextField)):
+            lookup = "exact"
+
+        try:
+            queryset = queryset.filter(**{f"{field.name}__{lookup}": filter_value})
+        except (FieldError, ValidationError, ValueError, TypeError):
+            raise BadRequest(message="Проверьте условие и значение фильтра.")
+
     if sort_field and sort_direction:
-        if sort_direction == "desc":
-            queryset = queryset.order_by(f"-{sort_field}")
-        else:
-            queryset = queryset.order_by(sort_field)
+        prefix = "-" if sort_direction == "desc" else ""
+        queryset = queryset.order_by(prefix + fields[sort_field].attname)
 
     return queryset
-
-
-def apply_any_field_filter(queryset, model, filter_value):
-    """
-    Search across all fields by converting them to text.
-    """
-    # Get all fields that can be converted to text
-    text_fields = []
-    for field in model._meta.fields:
-        if isinstance(field, (models.CharField, models.TextField, models.EmailField,
-                             models.IntegerField, models.DecimalField, models.FloatField,
-                             models.DateField, models.DateTimeField, models.BooleanField)):
-            text_fields.append(field.name)
-
-    if not text_fields:
-        return queryset
-
-    # Create Q objects for each field
-    q_objects = Q()
-    for field_name in text_fields:
-        q_objects |= Q(**{f"{field_name}__icontains": filter_value})
-
-    return queryset.filter(q_objects)
-
-
-def apply_field_filter(queryset, model, filter_field, filter_operator, filter_value):
-    """
-    Apply filter to a specific field using Django's built-in lookups.
-    """
-    try:
-        # Find the operator in FILTER_OPERATORS
-        operator_info = next((op for op in FILTER_OPERATORS if op["value"] == filter_operator), None)
-        if not operator_info:
-            return queryset
-
-        lookup = operator_info["lookup"]
-
-        # Special case for "=" operator on non-text fields
-        if filter_operator == "=":
-            field = model._meta.get_field(filter_field)
-            if not isinstance(field, (models.CharField, models.TextField, models.EmailField)):
-                lookup = ""
-
-        # Build the filter kwargs
-        if lookup:
-            filter_kwargs = {f"{filter_field}__{lookup}": filter_value}
-        else:
-            filter_kwargs = {filter_field: filter_value}
-
-        return queryset.filter(**filter_kwargs)
-
-    except:
-        # If field doesn't exist, ignore the filter
-        return queryset
-
-
-def get_filterable_fields(model):
-    """
-    Get list of fields that can be used for filtering.
-    """
-    filter_fields = [{"value": "", "label": "Любое поле"}]
-
-    for field in model._meta.fields:
-        filter_fields.append({
-            "value": field.name,
-            "label": field.verbose_name if field.verbose_name else field.name.replace('_', ' ').title()
-        })
-
-    return filter_fields
