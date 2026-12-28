@@ -13,9 +13,25 @@
             {% if apps %}
                 <div class="apps-list">
                     {% for app in apps %}
-                        <a href="{% url "edit_app" app.id %}" class="block apps-list-item">
-                            <span class="apps-list-item-name">{{ app.name }}</span>
-                            <span class="apps-list-item-description">{{ app.description }}</span>
+                        <a href="{% url "edit_app" app.id %}" class="apps-list-item">
+                            <strong class="apps-list-item-name">
+                                <i class="fas fa-puzzle-piece" aria-hidden="true"></i>
+                                {{ app.name }}
+                                <span class="apps-list-item-count" title="Всего пользователей по сохранённым авторизациям, включая истёкшие и отозванные">
+                                    <i class="fas fa-users" aria-hidden="true"></i>
+                                    {{ app.user_count|default_if_none:"0" }}
+                                </span>
+                            </strong>
+                            {% if app.description %}
+                                <span>{{ app.description }}</span>
+                            {% endif %}
+                            {% if app.website %}
+                                <span class="apps-list-item-site">{{ app.website }}</span>
+                            {% endif %}
+                            <span class="apps-list-item-meta">
+                                <span>Client ID: <code>{{ app.client_id }}</code></span>
+                                <span>Создано {{ app.created_at|date:"j E Y" }}</span>
+                            </span>
                         </a>
                     {% endfor %}
                 </div>

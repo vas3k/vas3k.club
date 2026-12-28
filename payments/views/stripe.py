@@ -1,15 +1,17 @@
 import logging
 from datetime import datetime
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 from django.http import HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
-from stripe.error import InvalidRequestError
+from stripe.error import InvalidRequestError, StripeError
 
 from authn.decorators.auth import require_auth
 from club.exceptions import BadRequest
@@ -134,6 +136,27 @@ def pay(request):
         "user": user,
         "is_invite": is_invite,
     })
+
+
+@require_POST
+@require_auth
+def stripe_portal(request):
+    user = User.objects.get(pk=request.me.pk)
+
+    if user.stripe_id and user.is_email_verified:
+        try:
+            customer = stripe.Customer.retrieve(user.stripe_id)
+
+            if (customer.get("email") or "").lower() == user.email.lower():
+                session = stripe.billing_portal.Session.create(
+                    customer=user.stripe_id,
+                    return_url=settings.APP_HOST + reverse("edit_payments", args=[user.slug]),
+                )
+                return redirect(session.url)
+        except StripeError:
+            log.warning("Could not open Stripe portal for user %s", user.pk)
+
+    return redirect(settings.STRIPE_CUSTOMER_PORTAL_URL + "?" + urlencode({"prefilled_email": user.email}))
 
 
 @require_POST

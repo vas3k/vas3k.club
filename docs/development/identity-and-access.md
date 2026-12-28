@@ -16,6 +16,8 @@ Django’s `CsrfViewMiddleware` protects browser writes. Include `{% csrf_token 
 
 Use `get_access_denied_reason` for the shared account checks and the domain’s own predicates for object access. Admission and paid time have separate meanings. Check draft access, public audience, private profiles and room filtering where the resource is read. Repeat authorization on the write endpoint. [Member states](../community/membership-and-profiles.md)
 
+The owner’s app list counts distinct users across all stored OAuth tokens per client, including expired and revoked tokens. Show only the count, never user identities or credentials.
+
 Session settings show the latest unrevoked token per OAuth client from the past 120 days. Mark expired access using the same cutoff as `OAuth2Token.is_expired()`. Revoke all tokens and pending authorization codes for that user and client together. Keep browser sessions, app service tokens and other users’ grants separate.
 
 ## Privacy and verification

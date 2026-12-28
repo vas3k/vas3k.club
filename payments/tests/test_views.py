@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import os
 import uuid
 
+from django.conf import settings
 from django.urls import reverse
 from django.test import Client, TestCase
 import json
@@ -11,6 +12,7 @@ import time
 from unittest.mock import patch
 
 from bs4 import BeautifulSoup
+from stripe import StripeError
 from stripe.webhook import WebhookSignature
 
 import authn.models.session
@@ -18,7 +20,7 @@ import authn.models.session
 from payments.models import Payment
 from payments.products import PRODUCTS
 from debug.helpers import HelperClient
-from debug.utils_for_tests import login
+from debug.utils_for_tests import create_approved_user, login
 from users.models.user import User
 
 
@@ -206,33 +208,91 @@ class TestPayView(TestCase):
 
 
 @patch("payments.views.stripe.stripe")
-class TestStopSubscriptionView(TestCase):
+class TestSubscriptionViews(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.user = User.objects.create(
-            email="subscriber@xx.com",
-            membership_started_at=datetime.now() - timedelta(days=5),
-            membership_expires_at=datetime.now() + timedelta(days=5),
-            moderation_status=User.MODERATION_STATUS_APPROVED,
-            stripe_id="cus_owner",
-            slug="subscriber",
+        cls.user = create_approved_user(
+            "subscriber", email="subscriber@xx.com", stripe_id="cus_owner",
+            membership_platform_type=User.MEMBERSHIP_PLATFORM_DIRECT,
         )
 
     def setUp(self):
         self.client = Client(enforce_csrf_checks=True)
         login(self.client, self.user)
         self.url = reverse("stop_subscription", args=["sub_own"])
-        subscription = {
+        self.subscription = {
             "id": "sub_own",
             "current_period_end": int(self.user.membership_expires_at.timestamp()),
             "plan": {"amount": 2500, "interval": "year"},
         }
 
-        with patch("users.views.settings.stripe.Subscription.list", return_value={"data": [subscription]}):
+        with patch("users.views.settings.stripe.Subscription.list", return_value={"data": [self.subscription]}):
             page = self.client.get(reverse("edit_payments", args=[self.user.slug]))
 
+        self.portal = reverse("stripe_portal")
+        self.assertContains(page, self.portal)
+        self.assertContains(page, "€25 в год")
         form = BeautifulSoup(page.content, "html.parser").select_one(f'form[method="post"][action="{self.url}"]')
         self.token = form.select_one('[name="csrfmiddlewaretoken"]')["value"]
+
+    def test_portal_uses_authenticated_member(self, mocked_stripe):
+        mocked_stripe.Customer.retrieve.return_value = {"email": self.user.email}
+        mocked_stripe.billing_portal.Session.create.return_value.url = "https://billing.stripe.com/session/test"
+
+        response = self.client.post(self.portal, {"csrfmiddlewaretoken": self.token, "customer": "cus_other"})
+
+        mocked_stripe.Customer.retrieve.assert_called_once_with("cus_owner")
+        mocked_stripe.billing_portal.Session.create.assert_called_once_with(
+            customer="cus_owner", return_url=settings.APP_HOST + reverse("edit_payments", args=[self.user.slug]),
+        )
+        self.assertRedirects(response, "https://billing.stripe.com/session/test", fetch_redirect_response=False)
+
+    def test_portal_requires_post_and_csrf(self, mocked_stripe):
+        self.assertEqual(self.client.get(self.portal).status_code, 405)
+        self.assertEqual(self.client.post(self.portal).status_code, 403)
+        Client().post(self.portal)
+        mocked_stripe.Customer.retrieve.assert_not_called()
+        mocked_stripe.billing_portal.Session.create.assert_not_called()
+
+    def test_portal_falls_back_to_email_login(self, mocked_stripe):
+        mocked_stripe.Customer.retrieve.side_effect = [{"email": "other@example.org"}, StripeError("unavailable")]
+        login_url = settings.STRIPE_CUSTOMER_PORTAL_URL + "?prefilled_email=subscriber%40xx.com"
+
+        for verified, customer in [(True, "cus_owner"), (True, "cus_owner"), (False, "cus_owner"), (True, None)]:
+            User.objects.filter(pk=self.user.pk).update(is_email_verified=verified, stripe_id=customer)
+            response = self.client.post(self.portal, {"csrfmiddlewaretoken": self.token})
+            self.assertRedirects(response, login_url, fetch_redirect_response=False)
+
+        self.assertEqual(mocked_stripe.Customer.retrieve.call_count, 2)
+        mocked_stripe.billing_portal.Session.create.assert_not_called()
+
+    def test_moderator_cannot_manage_another_members_subscriptions(self, mocked_stripe):
+        moderator = create_approved_user("subscription_mod", roles=[User.ROLE_MODERATOR])
+        login(self.client, moderator)
+
+        with patch("users.views.settings.stripe.Subscription.list", return_value={"data": [self.subscription]}):
+            page = self.client.get(reverse("edit_payments", args=[self.user.slug]))
+
+        self.assertContains(page, "€25 в год")
+        self.assertNotContains(page, self.portal)
+        self.assertNotContains(page, self.url)
+
+    def test_cancellation_and_stripe_outage(self, mocked_stripe):
+        url = reverse("edit_payments", args=[self.user.slug])
+        ending = {**self.subscription, "cancel_at_period_end": True}
+
+        with patch("users.views.settings.stripe.Subscription.list", return_value={"data": [ending]}):
+            page = self.client.get(url)
+
+        self.assertContains(page, "Действует до")
+        self.assertNotContains(page, self.url)
+
+        with patch("users.views.settings.stripe.Subscription.list", side_effect=StripeError("unavailable")):
+            page = self.client.get(url)
+
+        self.assertContains(page, "Не удалось загрузить подписки")
+        self.assertNotContains(page, "Автопродление отключено")
+        self.assertContains(page, self.portal)
 
     def test_rejects_get_and_missing_csrf_before_calling_stripe(self, mocked_stripe):
         self.assertEqual(self.client.get(self.url).status_code, 405)

@@ -13,6 +13,10 @@
 - YooKassa uses the provider payment ID. Preserve the IP allowlist and production test-event rejection. Fetch the payment from YooKassa before taking locks. Require successful status, email metadata and a matching product. Credit the user linked to the pending payment even if their email changed.
 - Resolve the catalog product and invoke its activator with the payment and recipient. Keep payment success, entitlement activation and message delivery distinct when diagnosing a partial failure.
 
+## Customer portal
+
+Only the owner sees the management controls. The authenticated, CSRF-protected portal POST reads the current member from the database. Create a short-lived Stripe portal session only for their stored customer ID when the verified Club email matches Stripe. Otherwise, or on a Stripe error, use the hosted login with a prefilled email. Never cache the session URL or accept a customer ID or return URL from the browser.
+
 ## Cancellation
 
 Cancel Stripe subscriptions only via authenticated POST with CSRF. Match the Stripe customer to `request.me.stripe_id` before cancellation.

@@ -1,3 +1,4 @@
+from django.db.models import Count, OuterRef, Subquery
 from django.shortcuts import render, get_object_or_404, redirect
 
 from authn.forms import AppForm
@@ -8,7 +9,14 @@ from club.exceptions import AccessDenied
 
 @require_auth
 def list_apps(request):
-    user_apps = OAuth2App.objects.filter(owner=request.me).all()
+    user_counts = OAuth2Token.objects.filter(
+        client_id=OuterRef("client_id"),
+    ).values("client_id").annotate(total=Count("user_id", distinct=True))
+
+    user_apps = OAuth2App.objects.filter(owner=request.me).annotate(
+        user_count=Subquery(user_counts.values("total")),
+    )
+
     return render(request, "openid/list_apps.html", {
         "apps": user_apps,
     })

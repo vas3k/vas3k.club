@@ -11,43 +11,50 @@
         <div class="form-title">🎩<br>Клубные взносы</div>
 
         <div class="block-subheader">
-            Клубная карта активна до <strong>{{ me.membership_expires_at | date:"j E Y" }}</strong> — это <span class="badge-price">💎 {{ me.membership_days_left|floor }} {{ me.membership_days_left|rupluralize:"день,дня,дней" }}</span>
+            Клубная карта активна до <strong>{{ user.membership_expires_at | date:"j E Y" }}</strong> — это <span class="badge-price">💎 {{ user.membership_days_left|floor }} {{ user.membership_days_left|rupluralize:"день,дня,дней" }}</span>
         </div>
 
-        {% if me.membership_platform_type == "patreon" %}
-            <div class="block pay-subscription">
-                🙂 Подключён <a href="https://www.patreon.com/vas3k" target="_blank">Patreon</a>.
-                Рекомендуем по возможности перейти на прямую оплату ниже.
-            </div>
-        {% else %}
-            {% if not subscriptions %}
-                <div class="block pay-subscription">Автопродление отключено 😟</div>
+        <section class="block pay-subscriptions">
+            <h2>Подписки</h2>
+
+            {% if user.membership_platform_type == "patreon" %}
+                <p>Подключён <a href="https://www.patreon.com/vas3k" target="_blank">Patreon</a>. Рекомендуем по возможности перейти на прямую оплату ниже.</p>
             {% endif %}
-        {% endif %}
 
-        {% for subscription in subscriptions %}
-            <div class="block pay-subscription">
-                🔥 Включено автопополнение на <strong>€{{ subscription.amount | floatformat }}</strong> каждый
-                {% if subscription.interval == "month" %}
-                    месяц <strong>{{ subscription.next_charge_at | date:"j" }} числа</strong>
-                {% else %}
-                    год <strong>{{ subscription.next_charge_at | date:"j E" }}</strong>
+            {% for subscription in subscriptions %}
+                <div class="pay-subscription">
+                    <div>
+                        <strong>€{{ subscription.amount|floatformat:"-2" }} в {% if subscription.interval == "month" %}месяц{% else %}год{% endif %}</strong>
+                        <div class="pay-subscription-date">
+                            {% if subscription.cancel_at_period_end %}Действует до{% else %}Следующее списание{% endif %}
+                            {{ subscription.next_charge_at|date:"j E Y" }}
+                        </div>
+                    </div>
+                    {% if me.id == user.id and not subscription.cancel_at_period_end %}
+                        <form method="post" action="{% url "stop_subscription" subscription.id %}" onsubmit="return confirm('Отключить автопродление этой подписки?')">
+                            {% csrf_token %}
+                            <button type="submit" class="button button-small button-inverted">Отключить</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% empty %}
+                {% if subscriptions is None %}
+                    <p>Не удалось загрузить подписки из Stripe.</p>
+                {% elif user.membership_platform_type != "patreon" %}
+                    <p>Автопродление отключено</p>
                 {% endif %}
+            {% endfor %}
 
-                <br><br>
-
-                <form method="post" action="{% url "stop_subscription" subscription.id %}" onsubmit="return confirm('Точно отключаем?')">
-                    {% csrf_token %}
-                    <button type="submit" class="button button-small">Отключить</button>
-                </form>
-            </div>
-        {% endfor %}
-
-        {% if me.membership_platform_type == "direct" %}
-            <div class="block-description block-description-center">
-                Для обновления данных карточки, просмотра или отмены активных подписок можно еще использовать <a href="{{ settings.STRIPE_CUSTOMER_PORTAL_URL }}" target="_blank">Stripe Customer Portal</a> (email тот же что в Клубе).
-            </div>
-        {% endif %}
+            {% if me.id == user.id %}
+                {% if user.stripe_id or user.membership_platform_type == "direct" %}
+                    <form class="pay-portal" method="post" action="{% url "stripe_portal" %}">
+                        {% csrf_token %}
+                        <button type="submit" class="button">Управлять подписками в Stripe</button>
+                        <div>Там можно поменять карту и посмотреть историю платежей.</div>
+                    </form>
+                {% endif %}
+            {% endif %}
+        </section>
 
         <div class="block-description block-description-center">
             О любых проблемах с оплатой сразу пишите на <a href="mailto:monies@vas3k.club">monies@vas3k.club</a>.<br>
