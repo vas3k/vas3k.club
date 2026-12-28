@@ -13,9 +13,7 @@
 {% endblock %}
 
 {% block before_title %}
-    {% if mode == "create" %}
-        {% react "LinkPreview" input_id=form.url.id_for_label title_id=form.title.id_for_label %}
-    {% endif %}
+    {% react "LinkPreview" input_id=form.url.id_for_label title_id=form.title.id_for_label mode=mode initial_preview=form.preview %}
     <div class="article-field">
         <label class="sr-only" for="{{ form.url.id_for_label }}">{{ form.url.label }}</label>
         {{ form.url }} {{ form.url.errors }}

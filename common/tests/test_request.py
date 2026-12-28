@@ -1,6 +1,29 @@
-from django.test import TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 
-from common.request import browser_from_useragent
+from common.request import browser_from_useragent, parse_ip_address
+
+
+class TestParseIPAddress(SimpleTestCase):
+    def test_falls_back_to_remote_addr_without_real_ip(self):
+        request = RequestFactory().get(
+            "/",
+            REMOTE_ADDR="192.0.2.1",
+            HTTP_X_FORWARDED_FOR="192.0.2.3",
+            HTTP_CF_CONNECTING_IP="192.0.2.4",
+        )
+        self.assertEqual(parse_ip_address(request), "192.0.2.1")
+        request.META["HTTP_X_REAL_IP"] = ""
+        self.assertEqual(parse_ip_address(request), "192.0.2.1")
+
+    def test_real_ip_takes_priority(self):
+        for ip in ("203.0.113.10", "2001:db8::1"):
+            request = RequestFactory().get("/", HTTP_X_REAL_IP=ip)
+            self.assertEqual(parse_ip_address(request), ip)
+
+    def test_rejects_invalid_or_multiple_addresses(self):
+        for invalid in ("invalid", "192.0.2.1, 192.0.2.2"):
+            request = RequestFactory().get("/", HTTP_X_REAL_IP=invalid)
+            self.assertEqual(parse_ip_address(request), "0.0.0.0")
 
 
 class TestBrowserFromUseragent(TestCase):

@@ -10,6 +10,10 @@ Keep shared post and comment styles in `frontend/static/css/components/markdown.
 
 Both [RSS feeds](../../posts/rss.py) use `markdown_email` for public posts so readers receive inline images and links without browser-only embeds. Limit previews to 5,000 text characters without breaking HTML tags.
 
+## Link previews
+
+`LinkPreview.jsx` requests metadata from LinkMetadata on URL input. Only the browser fetches the preview. Render the card and its three hidden fields from the same React state. Treat them as untrusted hints and restore validated values on form errors. `PostLinkForm` bounds text, accepts HTTP(S) image URLs and preserves unrelated metadata. Keep the old preview and favicon on unchanged URLs. A replacement URL clears the old preview even when the lookup fails. Publishing must also work without JavaScript. Render players from the post URL independently of preview metadata.
+
 ## Embedded players
 
 Link summaries and Markdown share `templates/posts/embeds/iframe.html`. Leave TikTok URLs as ordinary links. Keep YouTube Shorts at 9:16. Outside columns on desktop, cap their height at 120% of the content width and 80% of the viewport. Keep SoundCloud tracks compact and preserve the taller player for playlists and Spotify.
@@ -28,7 +32,7 @@ Let the text grid item stretch across its tracks. Size-contained figures cannot 
 
 The shared uploader in `frontend/src/vendor/inline-attachment/index.js` posts multipart `media` to the configured upload endpoint and reads the first URL from `uploaded`, which can be a list even for a single file. Use the drop coordinates for dragged files and the selection for paste and file picking. In CodeMirror, replace only the marked upload placeholder so edits and the cursor survive asynchronous completion. Keep the form value compatible with the stored Markdown or image URL.
 
-For server-side uploads use `upload_image_multipart` in `common/images.py`. It sends image data with resize and conversion options and returns the first uploaded URL. `upload_image_from_url` handles remote sources and returns the original input in debug mode or without upload configuration. Reuse URL safety checks.
+For server-side uploads use `upload_image_multipart` in `common/images.py`. It sends image data with resize and conversion options and returns the first uploaded URL. Accept uploaded files directly without downloading user-supplied URLs.
 
 ## Social cards
 

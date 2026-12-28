@@ -26,3 +26,9 @@ Start `make run-queue` and `npm run dev --prefix frontend` in separate terminals
 `.github/workflows/deploy.yml` builds the Docker image and deploys Compose over SSH. The Makefile’s `docker-run-production` applies migrations, updates achievements, copies static assets and starts Gunicorn. Queue, cron and both bots have separate startup targets.
 
 Keep the existing deployment stack. Wire new configuration in the same patch through the consumer, `club/.env.example`, workflow and relevant Compose services, including the separate queue environment. For secrets use the workflow’s `secret_NAME` mapping to `${{ secrets.NAME }}`. Keep local and test defaults usable and report required operator settings. Check `.github/workflows/check_build_and_run.yml` for packaged startup and asset checks.
+
+## Client IP
+
+Before deploying the app, install `etc/nginx/snippets/club-real-ip.conf` under `/etc/nginx/snippets/`, update the virtual hosts, run `nginx -t` and reload nginx. Keep the trusted ranges in sync with [Cloudflare](https://www.cloudflare.com/ips/). Only those peers can supply `CF-Connecting-IP`. Direct clients and the Russian proxies use their connection address.
+
+In production nginx overwrites `X-Real-IP` and `X-Forwarded-For` with the resulting address. Keep Gunicorn reachable only from trusted infrastructure. Django always trusts `X-Real-IP` and falls back to `REMOTE_ADDR` when the header is absent or empty.
