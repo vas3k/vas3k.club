@@ -49,7 +49,7 @@ export function createMarkdownEditor(element, options) {
 }
 
 function parseTrailingImage(cm, line) {
-    const tokens = cm.getLineTokens(cm.getLineNumber(line));
+    const tokens = cm.getLineTokens(cm.getLineNumber(line), true);
     const start = tokens.findLastIndex(t => t.type?.includes("image-marker"));
     const end = tokens.findLastIndex(t => t.string.trim());
     if (start === -1 || tokens[start].state.base?.fencedEndRE) return null;

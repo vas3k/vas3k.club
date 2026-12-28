@@ -131,6 +131,14 @@ it("previews trailing images in quotes, spoilers, lists and line ends only", () 
     // Removing the opening code fence reveals the previously hidden preview below it.
     cm.replaceRange("", { line: 14, ch: 0 }, { line: 14, ch: 11 });
     expect(cm.lineInfo(15).widgets?.[0].node.querySelector("img")?.getAttribute("src")).toBe(a);
+
+    // Typing an opening and closing code fence one character at a time toggles previews immediately.
+    cm.setValue(`\n\n\n![](${a})`);
+    expect(cm.lineInfo(3).widgets).toHaveLength(1);
+    for (let ch = 0; ch < 3; ch++) cm.replaceRange("`", { line: 0, ch });
+    expect(cm.lineInfo(3).widgets || []).toHaveLength(0);
+    for (let ch = 0; ch < 3; ch++) cm.replaceRange("`", { line: 2, ch });
+    expect(cm.lineInfo(3).widgets?.[0].node.querySelector("img")?.getAttribute("src")).toBe(a);
 });
 
 it.each([false, true])("completes a post mention at the cursor (mobile %s)", async (mobile) => {
