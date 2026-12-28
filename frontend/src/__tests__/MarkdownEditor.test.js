@@ -81,6 +81,58 @@ it.each([2, 3])("only shows one preview per image in %i columns", count => {
     expect(widgets().map(node => node.className)).toEqual(["editor-image-preview", "editor-image-preview"]);
 });
 
+it("previews trailing images in quotes, spoilers, lists and line ends only", () => {
+    const cm = openPost();
+    const a = "https://i.vas3k.club/a.jpg";
+    const b = "https://i.vas3k.club/b.jpg";
+    cm.setValue([
+        `![](${a})`,
+        `![Подпись .image-wide](${b})`,
+        `Вот фотка: ![](${a})   `,
+        `Привет! Вот фото: ![](${b})`,
+        `Текст до ![](${a}) текст после`,
+        `![](${a}) ![](${b})`,
+        `> ![](${a})`,
+        `> Цитата ![](${b})`,
+        `>! ![](${a})`,
+        `- ![](${a})`,
+        `1. Пункт ![](${b})`,
+        `Текст | ![](${b})`,
+        `| ![](${a}) | Подпись |`,
+        `В коде: \`![](${a})\``,
+        "```markdown",
+        `![](${a})`,
+        "```",
+        `[ссылка](${a})`,
+    ].join("\n"));
+
+    const previewsByLine = [];
+    cm.eachLine((line) => {
+        const imgs = (line.widgets || []).flatMap(w => Array.from(w.node.querySelectorAll("img"), img => img.getAttribute("src")));
+        if (imgs.length) previewsByLine.push([cm.getLineNumber(line), imgs]);
+    });
+
+    expect(previewsByLine).toEqual([
+        [0, [a]],
+        [1, [b]],
+        [2, [a]],
+        [3, [b]],
+        [5, [b]],
+        [6, [a]],
+        [7, [b]],
+        [8, [a]],
+        [9, [a]],
+        [10, [b]],
+        [11, [b]],
+    ]);
+
+    const inlineSrcs = cm.getAllMarks()
+        .map(mark => mark.replacedWith)
+        .filter(el => el?.classList?.contains("editor-inline-image-preview"))
+        .map(el => el.getAttribute("src"));
+    expect(inlineSrcs).toEqual([a]);
+});
+
 it.each([false, true])("completes a post mention at the cursor (mobile %s)", async (mobile) => {
     document.body.dataset.usersUrl = "/users.json";
     vi.stubGlobal("matchMedia", () => ({ matches: mobile }));
@@ -188,7 +240,7 @@ it("drops a photo at the pointer and keeps subsequent edits and cursor movement"
     expect(drop.defaultPrevented).toBe(true);
     cm.setCursor(0, 0);
     cm.replaceSelection("!");
-    await vi.waitFor(() => expect(editor.element.value).toBe(`!first\nsec${image}ond`));
+    await vi.waitFor(() => expect(editor.element.value).toBe(`!first\nsec${image}\nond`));
     expect(cm.getCursor()).toMatchObject({ line: 0, ch: 1 });
 });
 
@@ -199,8 +251,38 @@ it.each([false, true])("pastes the image without duplicating its URL (mobile %s)
     const paste = new Event("paste", { bubbles: true, cancelable: true });
     Object.defineProperty(paste, "clipboardData", { value: { files: [photo], getData: () => url } });
     cm.getInputField().dispatchEvent(paste);
-    await vi.waitFor(() => expect(cm.getValue()).toBe(image));
+    await vi.waitFor(() => expect(cm.getValue()).toBe(`${image}\n`));
+    if (!mobile) expect(cm.getCursor()).toMatchObject({ line: 1, ch: 0 });
     expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+    ["> ", `> ${image}\n> `, { line: 1, ch: 2 }],
+    [">! ", `>! ${image}\n>! `, { line: 1, ch: 3 }],
+    ["- ", `- ${image}\n- `, { line: 1, ch: 2 }],
+    ["1. ", `1. ${image}\n2. `, { line: 1, ch: 3 }],
+])("continues markdown block prefix on upload after %j", async (prefix, expected, cursor) => {
+    const cm = openPost();
+    cm.setValue(prefix);
+    cm.setCursor(0, prefix.length);
+    cm.focus();
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { files: [photo] } });
+    cm.getInputField().dispatchEvent(paste);
+    await vi.waitFor(() => expect(cm.getValue()).toBe(expected));
+    expect(cm.getCursor()).toMatchObject(cursor);
+});
+
+it("does not insert a newline when uploading inside a table row", async () => {
+    const cm = openPost();
+    cm.setValue("|  | Подпись |");
+    cm.setCursor(0, 2);
+    cm.focus();
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { files: [photo] } });
+    cm.getInputField().dispatchEvent(paste);
+    await vi.waitFor(() => expect(cm.getValue()).toBe(`| ${image} | Подпись |`));
+    expect(cm.getCursor()).toMatchObject({ line: 0, ch: 2 + image.length });
 });
 
 it("leaves text-only paste to CodeMirror", () => {
@@ -431,8 +513,12 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         const cm = document.querySelector(".CodeMirror")?.CodeMirror;
         expect(Boolean(cm)).toBe(mode === "desktop");
         await act(async () => pickPhoto());
-        expect(input.value).toBe(`@alice, ${image}`);
-        expect(cm ? cm.getCursor().ch : input.selectionStart).toBe(input.value.length);
+        expect(input.value).toBe(`@alice, ${image}\n`);
+        if (cm) {
+            expect(cm.getCursor()).toMatchObject({ line: 1, ch: 0 });
+        } else {
+            expect(input.selectionStart).toBe(input.value.length);
+        }
         expect(reply("b").value).toBe("");
         const restored = reply("a");
         expect(restored.value).toBe(input.value);
@@ -503,9 +589,9 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
             pickPhoto();
             pickPhoto();
         });
-        expect(input.value.endsWith(image)).toBe(true);
+        expect(input.value.endsWith(`${image}\n`)).toBe(true);
         await act(async () => first.resolve(Response.json({ uploaded: "first.jpg" })));
-        expect(input.value).toBe(`![](first.jpg)${image}`);
+        expect(input.value).toBe(`![](first.jpg)\n${image}\n`);
     });
 
     it("does not restore a placeholder deleted while uploading", async () => {
@@ -531,7 +617,7 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         await act(async () => pending.resolve(Response.json({ uploaded: [url] })));
         expect(next.value).toBe("");
         await act(async () => pickPhoto());
-        expect(next.value).toBe(image);
+        expect(next.value).toBe(`${image}\n`);
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(reply("a").value).toBe("@alice, ");
     });

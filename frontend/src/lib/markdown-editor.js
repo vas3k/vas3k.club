@@ -44,8 +44,10 @@ export function createMarkdownEditor(element, options) {
 
 function previewImages(cm) {
     const previews = new Map();
+    const inlinePreviews = new Map();
     const update = () => cm.operation(() => {
         const blocks = new Map();
+        const inlineBlocks = new Map();
         let columns = 0;
         let images = [];
 
@@ -66,12 +68,25 @@ function previewImages(cm) {
                 return;
             }
 
-            const match = text.match(/^!\[([^\]]*)\]\(([^\s]+?)\)(?:\s|$|\.)/);
+            if (text.startsWith("|") && text.indexOf("|", 1) > 0) {
+                columns = 0;
+                const lineNumber = cm.getLineNumber(line);
+                const found = [];
+                for (const match of line.text.matchAll(/!\[([^\]]*)\]\(([^\s)]+?)\)/g)) {
+                    const token = cm.getTokenAt({ line: lineNumber, ch: match.index + 1 });
+                    if (!token.type?.includes("image-marker") || token.state.base?.fencedEndRE) continue;
+                    found.push({ ch: match.index + match[0].length, alt: match[1], src: match[2] });
+                }
+                if (found.length) inlineBlocks.set(line, found);
+                return;
+            }
+
+            const match = line.text.match(/!\[([^\]]*)\]\(([^\s)]+?)\)\s*$/);
             if (!match) {
                 columns = 0;
                 return;
             }
-            const pos = { line: cm.getLineNumber(line), ch: line.text.indexOf("!") + 1 };
+            const pos = { line: cm.getLineNumber(line), ch: match.index + 1 };
             const token = cm.getTokenAt(pos);
             if (!token.type?.includes("image-marker") || token.state.base?.fencedEndRE) {
                 columns = 0;
@@ -80,7 +95,7 @@ function previewImages(cm) {
 
             const image = { line, alt: match[1], src: match[2] };
             blocks.set(line, { columns: 0, images: [image] });
-            if (columns && match[0] === text) images.push(image);
+            if (columns && match[0].trim() === text) images.push(image);
             else columns = 0;
         });
 
@@ -112,6 +127,33 @@ function previewImages(cm) {
             if (blocks.has(line)) continue;
             preview.widget.clear();
             previews.delete(line);
+        }
+
+        for (const [line, items] of inlineBlocks) {
+            const key = JSON.stringify(items);
+            const current = inlinePreviews.get(line);
+            const aligned = current?.key === key
+                && current.marks.every((mark, i) => mark.find()?.ch === items[i]?.ch);
+            if (aligned) continue;
+
+            current?.marks.forEach(mark => mark.clear());
+            const lineNumber = cm.getLineNumber(line);
+            const marks = items.map(({ ch, alt, src }) => {
+                const img = document.createElement("img");
+                img.className = "editor-inline-image-preview";
+                img.alt = alt;
+                img.draggable = false;
+                img.loading = "lazy";
+                img.src = src;
+                return cm.setBookmark({ line: lineNumber, ch }, { widget: img, insertLeft: false });
+            });
+            inlinePreviews.set(line, { key, marks });
+        }
+
+        for (const [line, preview] of inlinePreviews) {
+            if (inlineBlocks.has(line)) continue;
+            preview.marks.forEach(mark => mark.clear());
+            inlinePreviews.delete(line);
         }
     });
 
