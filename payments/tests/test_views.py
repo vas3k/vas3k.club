@@ -12,7 +12,7 @@ import time
 from unittest.mock import patch
 
 from bs4 import BeautifulSoup
-from stripe import StripeError
+from stripe import InvalidRequestError, StripeError
 from stripe.webhook import WebhookSignature
 
 import authn.models.session
@@ -310,6 +310,16 @@ class TestSubscriptionViews(TestCase):
 
         mocked_stripe.Subscription.cancel.assert_called_once_with("sub_own")
         self.assertContains(response, "Автопополнение отключено", status_code=200)
+
+    def test_cancel_failure_offers_portal_with_csrf(self, mocked_stripe):
+        mocked_stripe.Subscription.retrieve.return_value = SimpleNamespace(status="active", customer=self.user.stripe_id)
+        mocked_stripe.Subscription.cancel.side_effect = InvalidRequestError("Cannot cancel", "subscription")
+
+        response = self.client.post(self.url, {"csrfmiddlewaretoken": self.token})
+
+        self.assertNotContains(response, settings.STRIPE_CUSTOMER_PORTAL_URL)
+        form = BeautifulSoup(response.content, "html.parser").select_one(f'form[method="post"][action="{self.portal}"]')
+        self.assertTrue(form.select_one('[name="csrfmiddlewaretoken"]')["value"])
 
     def test_rejects_foreign_customer_id(self, mocked_stripe):
         mocked_stripe.Subscription.retrieve.return_value = SimpleNamespace(

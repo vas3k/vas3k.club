@@ -11,6 +11,12 @@ let editor;
 
 beforeEach(() => {
     vi.stubGlobal("focus", vi.fn());
+    // jsdom does not implement the native dialog methods.
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+        this.dispatchEvent(new Event("close"));
+    };
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ uploaded: [url] })));
     Range.prototype.getBoundingClientRect = () => new DOMRect();
@@ -25,6 +31,8 @@ afterEach(() => {
     view = editor = null;
     document.body.replaceChildren();
     delete document.body.dataset.usersUrl;
+    delete HTMLDialogElement.prototype.showModal;
+    delete HTMLDialogElement.prototype.close;
     delete Range.prototype.getBoundingClientRect;
     delete Range.prototype.getClientRects;
     delete Element.prototype.scrollIntoView;
@@ -394,6 +402,41 @@ it("shares the main toolbar without Club-only formatting outside post forms", ()
     expect(values).toEqual(["updated"]);
 });
 
+async function addLink(button, expectedLabel) {
+    await act(async () => button.click());
+    const dialog = document.querySelector(".markdown-link-dialog");
+    const form = dialog.querySelector("form");
+    expect(form.elements.label.value).toBe(expectedLabel);
+    form.elements.href.value = "https://example.org/a(b)";
+    act(() => form.requestSubmit());
+    expect(dialog.isConnected).toBe(false);
+}
+
+it("uses the link dialog in the post toolbar and escapes Markdown delimiters", async () => {
+    const cm = openPost();
+    cm.setValue("text [1]");
+    cm.execCommand("selectAll");
+    await addLink(editor.gui.toolbar.querySelector(".fa-link"), "text [1]");
+    expect(cm.getValue()).toBe("[text \\[1\\]](https://example.org/a\\(b\\))");
+});
+
+it("combines independent button styles with selected text in posts", async () => {
+    const cm = openPost();
+    cm.setValue("Читать");
+    cm.execCommand("selectAll");
+    const button = editor.gui.toolbar.querySelector(".fa-button");
+    expect(button.closest("button").nextElementSibling.querySelector(".fa-eye-slash")).not.toBeNull();
+    await act(async () => button.click());
+    const form = document.querySelector(".markdown-link-dialog form");
+    for (const option of ["Синий", "L", "Красный"]) {
+        act(() => form.querySelector('[aria-label="' + option + '"]').click());
+    }
+    expect(form.querySelector(".markdown-button-preview .button-red.button-big").textContent).toBe("Читать");
+    form.elements.href.value = "https://example.org";
+    act(() => form.requestSubmit());
+    expect(cm.getValue()).toBe("[.button.button-red.button-big Читать](https://example.org)");
+});
+
 function reply(id) {
     act(() => document.querySelector(`[data-reply-to="${id}"]`).click());
     return document.querySelector("textarea[name=text]");
@@ -412,6 +455,90 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
             <div id="comment-a"><button data-reply-to="a" data-reply-username="alice"></button></div>
             <div id="comment-b"><button data-reply-to="b"></button></div>`;
         view = render(ReplyForm);
+    });
+
+    it("inserts links at the caret, wraps selections and keeps the draft", async () => {
+        const input = reply("b");
+        const cm = document.querySelector(".CodeMirror")?.CodeMirror;
+        const link = document.querySelector('[title="Вставить ссылку"]');
+        const submit = vi.fn(event => event.preventDefault());
+        input.form.addEventListener("submit", submit);
+        await addLink(link, "");
+        expect(cm ? cm.getCursor().ch : input.selectionStart).toBe(1);
+        expect(input.value).toBe("[](https://example.org/a\\(b\\))");
+        if (cm) {
+            cm.setValue("one two");
+            cm.setSelection({ line: 0, ch: 4 }, { line: 0, ch: 7 });
+        } else {
+            input.value = "one two";
+            input.setSelectionRange(4, 7);
+        }
+        await addLink(link, "two");
+        expect(input.value).toBe("one [two](https://example.org/a\\(b\\))");
+        expect(submit).not.toHaveBeenCalled();
+        reply("a");
+        expect(reply("b").value).toBe(input.value);
+    });
+
+    it("follows the caret when an upload finishes inside the link dialog", async () => {
+        const input = reply("b");
+        const pending = Promise.withResolvers();
+        fetch.mockReturnValueOnce(pending.promise);
+        act(() => pickPhoto());
+        await act(async () => document.querySelector('[title="Вставить ссылку"]').click());
+        await act(async () => pending.resolve(Response.json({ uploaded: [url] })));
+        const form = document.querySelector(".markdown-link-dialog form");
+        form.elements.href.value = "/post/33531/";
+        expect(form.checkValidity()).toBe(false);
+        form.elements.href.value = "https://vas3k.club/post/33531/";
+        act(() => form.requestSubmit());
+        expect(input.value).toBe(image + "[](https://vas3k.club/post/33531/)");
+    });
+
+    it("opens the same dialog on Ctrl+K and cancels without editing", async () => {
+        const input = reply("a");
+        const cm = document.querySelector(".CodeMirror")?.CodeMirror;
+        const target = cm?.getInputField() || input;
+        await act(async () => target.dispatchEvent(new KeyboardEvent("keydown", {
+            key: "k", keyCode: 75, ctrlKey: true, bubbles: true, cancelable: true,
+        })));
+        const dialog = document.querySelector(".markdown-link-dialog");
+        expect(dialog.open).toBe(true);
+        act(() => dialog.querySelector('button[aria-label="Закрыть"]').click());
+        expect(input.value).toBe("@alice, ");
+        expect(document.activeElement).toBe(target);
+    });
+
+    it("places the caret after the default button prefix in replies", async () => {
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        const input = reply("b");
+        const cm = document.querySelector(".CodeMirror")?.CodeMirror;
+        await act(async () => document.querySelector('[title="Стили"]').click());
+        await addLink(document.querySelector(".comment-styles .fa-button").closest("button"), "");
+        expect(input.value).toBe("[.button ](https://example.org/a\\(b\\))");
+        expect(cm ? cm.getCursor().ch : input.selectionStart).toBe("[.button ".length);
+    });
+
+    it("formats a multiline reply from the compact menu", async () => {
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        const input = reply("b");
+        const cm = document.querySelector(".CodeMirror")?.CodeMirror;
+        if (cm) {
+            cm.setValue("one\ntwo");
+            cm.execCommand("selectAll");
+        } else {
+            input.value = "one\ntwo";
+            input.select();
+        }
+        expect(document.querySelectorAll(".comment-tools button")).toHaveLength(3);
+        await act(async () => document.querySelector('[title="Стили"]').click());
+        const styles = [...document.querySelectorAll(".comment-styles button")];
+        expect(styles.map(button => button.textContent.trim())).toEqual([
+            "Жирный", "Курсив", "Зачёркнутый", "Цитата", "Код", "Список", "Кнопка", "Спойлер",
+        ]);
+        await act(async () => styles[3].click());
+        expect(input.value).toBe("> one\n> two");
+        expect(document.querySelector(".comment-styles")).toBeNull();
     });
 
     it("immediately previews the reply recipient only in desktop CodeMirror", () => {

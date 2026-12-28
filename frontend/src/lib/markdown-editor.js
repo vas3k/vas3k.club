@@ -1,4 +1,6 @@
 import EasyMDE from "easymde";
+import { openLinkDialog } from "../components/LinkDialog";
+import { insertSpoiler } from "./markdown-selection";
 import { attachMentions } from "./mentions";
 import { attachUploads } from "../vendor/inline-attachment";
 import { findParentForm, isCommunicationForm, isMobile } from "./utils";
@@ -30,6 +32,8 @@ export function createMarkdownEditor(element, options) {
     });
 
     editor.codemirror.addKeyMap({
+        "Ctrl-K": cm => openLinkDialog(element, cm),
+        "Cmd-K": cm => openLinkDialog(element, cm),
         Home: "goLineLeft",
         End: "goLineRight",
         Enter: continueMarkdownBlock,
@@ -239,17 +243,7 @@ const linkButton = {
     name: "link",
     className: "fas fa-link",
     title: "Вставить ссылку",
-    action: ({ codemirror: cm }) => {
-        const url = window.prompt("Адрес ссылки")?.trim();
-        if (!url) return;
-
-        const label = window.prompt("Текст ссылки", cm.getSelection() || url);
-        if (label === null) return;
-
-        const href = url.replaceAll(" ", "%20").replace(/[()]/g, "\\$&");
-        cm.replaceSelection(`[${(label.trim() || url).replace(/[\[\]]/g, "\\$&")}](${href})`);
-        cm.focus();
-    },
+    action: editor => openLinkDialog(editor.element, editor.codemirror),
 };
 
 const tableButton = {
@@ -275,23 +269,18 @@ const tableButton = {
     },
 };
 
+const insertButton = {
+    name: "insert-button",
+    className: "fas fa-button",
+    title: "Кнопка",
+    action: editor => openLinkDialog(editor.element, editor.codemirror, "button"),
+};
+
 const spoilerButton = {
     name: "spoiler",
     title: "Спойлер",
     className: "fas fa-eye-slash",
-    action: ({ codemirror: cm }) => {
-        const selected = cm.getSelection();
-        if (selected) {
-            cm.replaceSelection(selected.replace(/^.+$/gm, ">!$&!<"), "end");
-        } else {
-            const { line, ch } = cm.getCursor();
-            const before = ch ? "\n\n" : cm.getLine(line - 1)?.trim() ? "\n" : "";
-            const after = ch < cm.getLine(line).length ? "\n\n" : cm.getLine(line + 1)?.trim() ? "\n" : "";
-            cm.replaceSelection(before + ">! " + after, "end");
-            cm.setCursor(line + before.length, 3);
-        }
-        cm.focus();
-    },
+    action: editor => insertSpoiler(editor.element, editor.codemirror),
 };
 
 const columnButtons = [2, 3].map((count) => ({
@@ -356,7 +345,7 @@ export function createFullMarkdownEditor(element) {
             "heading", "bold", "italic", "strikethrough", "quote",
             "|",
             uploadButton, linkButton, "unordered-list",
-            ...(postField ? [tableButton, "code", spoilerButton, "|", ...columnButtons] : ["code"]),
+            ...(postField ? [tableButton, "code", insertButton, spoilerButton, "|", ...columnButtons] : ["code"]),
         ],
     });
 

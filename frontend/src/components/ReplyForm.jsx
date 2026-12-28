@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import MarkdownEditor from "./MarkdownEditor";
 
-export default function ReplyForm({ commentOrder, avatarUrl, username, createCommentUrl }) {
+export default function ReplyForm({ commentOrder, avatarUrl, username, createCommentUrl, markdownGuideUrl }) {
     const [reply, setReply] = useState(null);
     const drafts = useRef({});
     const target = useRef(null);
@@ -61,6 +61,7 @@ export default function ReplyForm({ commentOrder, avatarUrl, username, createCom
                 </div>
                 <div className="reply-form-body comment-form-editor-container">
                     <MarkdownEditor
+                        markdownGuideUrl={markdownGuideUrl}
                         key={`${reply.draftKey}-${reply.focusKey}`}
                         value={reply.value}
                         focused
@@ -69,10 +70,7 @@ export default function ReplyForm({ commentOrder, avatarUrl, username, createCom
                         }}
                     />
                     <div className="reply-form-footer">
-                        <label className="reply-form-attach-image">
-                            <input type="file" name="attach-image" />
-                            <i className="fa fa-image" />
-                        </label>
+                        <div className="comment-tools" />
                     </div>
                 </div>
                 <div className="reply-form-button">

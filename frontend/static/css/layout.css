@@ -347,38 +347,6 @@
         border-radius: var(--form-border-radius, var(--button-border-radius));
     }
 
-    .comment-form-attach-image {
-        display: block;
-        flex-shrink: 0;
-        position: relative;
-        font-size: 1.125rem;
-        padding: 3px 9px;
-        border-radius: var(--form-border-radius);
-        border: var(--button-border);
-        border-color: transparent;
-    }
-
-    .comment-form-attach-image:hover,
-    .comment-form-attach-image:focus-within {
-        border-color: inherit;
-        cursor: pointer;
-    }
-
-    .comment-form-attach-image input[type=file] {
-        clip: rect(0 0 0 0);
-        clip-path: inset(50%);
-        height: 1px;
-        overflow: hidden;
-        position: absolute;
-        white-space: nowrap;
-        width: 1px;
-        padding: 0;
-        resize: none;
-    }
-
-    .comment-form-body {
-    }
-
         .comment-form-body-battle-side {
             font-size: 150%;
         }
@@ -430,38 +398,6 @@
         grid-row-end: 2;
         justify-self: end;
         align-self: end;
-    }
-
-    .reply-form-attach-image {
-        display: block;
-        position: relative;
-        font-size: 1rem;
-        padding: 0 6px;
-        border: var(--button-border);
-        border-color: transparent;
-    }
-
-    .reply-form-attach-image:hover,
-    .reply-form-attach-image:focus-within {
-        border-color: inherit;
-        cursor: pointer;
-    }
-
-    .reply-form-attach-image input[type=file] {
-        clip: rect(0 0 0 0);
-        clip-path: inset(50%);
-        height: 1px;
-        overflow: hidden;
-        position: absolute;
-        white-space: nowrap;
-        width: 1px;
-        padding: 0;
-        resize: none;
-    }
-
-    .reply-form-attach-image input[type=file]:hover,
-    .reply-form-attach-image input[type=file]:focus {
-        cursor: pointer;
     }
 
     @media only screen and (max-width : 570px) {

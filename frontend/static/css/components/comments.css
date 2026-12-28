@@ -55,6 +55,220 @@
             border-radius: 5px;
         }
 
+    .comment-tools {
+        display: flex;
+        align-items: center;
+        color: var(--input-color);
+    }
+
+        .comment-tools button,
+        .comment-styles button {
+            background: none;
+            border: 0;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .comment-tools button {
+            height: 40px;
+            min-width: 40px;
+            padding: 0 9px;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: 500;
+            opacity: 0.72;
+            white-space: nowrap;
+        }
+
+            .comment-tools .fa-angle-down {
+                font-size: 12px;
+            }
+
+            .comment-tools button:is(:hover, :focus-visible, [aria-expanded=true]),
+            .comment-styles :is(button, a):is(:hover, :focus-visible) {
+                background-color: color-mix(in srgb, currentColor 8%, transparent);
+                opacity: 1;
+            }
+
+    .comment-styles,
+    .markdown-link-dialog {
+        background: var(--block-bg-color);
+        color: var(--text-color);
+        border: 1px solid var(--input-border-color);
+        border-radius: var(--block-border-radius);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+        font-size: 16px;
+    }
+
+    .comment-styles {
+        --anchor-gap: 6px;
+        --anchor-padding: 10px;
+        z-index: 100;
+        padding: 6px;
+        width: 205px;
+        overflow-y: auto;
+    }
+
+        .comment-styles :is(button, a) {
+            display: flex;
+            width: 100%;
+            box-sizing: border-box;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            border-radius: 9px;
+            color: inherit;
+            text-decoration: none;
+        }
+
+            .comment-styles i {
+                width: 20px;
+                text-align: center;
+            }
+
+        .comment-styles a {
+            margin-top: 5px;
+            border-top: 1px solid var(--input-border-color);
+        }
+
+    .fa-button::before {
+        content: "";
+        display: inline-block;
+        width: 1.15em;
+        height: 0.8em;
+        box-sizing: border-box;
+        border: 2px solid currentColor;
+        border-radius: 0.25em;
+        background: linear-gradient(currentColor, currentColor) center / 55% 2px no-repeat;
+        vertical-align: middle;
+    }
+
+    .markdown-link-dialog {
+        width: min(420px, 100vw - 48px);
+        overflow: visible;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+        .markdown-link-dialog::backdrop {
+            background: rgba(0, 0, 0, 0.4);
+        }
+
+        .markdown-link-dialog label {
+            min-width: 0;
+        }
+
+        .markdown-link-dialog form {
+            display: grid;
+            gap: 18px;
+            padding: 24px;
+            max-height: calc(100dvh - 48px);
+            box-sizing: border-box;
+            overflow-y: auto;
+        }
+
+        .markdown-link-dialog strong {
+            font-size: 130%;
+        }
+
+        .markdown-link-dialog input:not([type=radio]) {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            margin-top: 6px;
+            font-size: 16px;
+        }
+
+        .markdown-link-dialog button[type=submit] {
+            justify-self: end;
+        }
+
+        .markdown-button-options {
+            display: flex;
+            min-width: 0;
+            gap: 4px;
+            margin: 0;
+            border: 0;
+            padding: 0;
+        }
+
+            .markdown-button-options legend {
+                padding: 0 0 6px;
+            }
+
+            .markdown-button-options label {
+                display: grid;
+                place-items: center;
+                flex: 1;
+                height: 40px;
+                border: 1px solid var(--input-border-color);
+                border-radius: 10px;
+                cursor: pointer;
+            }
+
+                .markdown-button-options label:has(:checked) {
+                    box-shadow: inset 0 0 0 2px currentColor;
+                }
+
+                .markdown-button-options input {
+                    position: absolute;
+                    opacity: 0;
+                }
+
+                .markdown-button-options label:has(:focus-visible) {
+                    outline: 2px solid Highlight;
+                    outline-offset: 1px;
+                }
+
+                .markdown-button-options .button {
+                    width: 22px;
+                    height: 22px;
+                    padding: 0;
+                    border-radius: 50%;
+                    pointer-events: none;
+                }
+
+        .markdown-button-preview {
+            min-width: 0;
+            text-align: center;
+            overflow-wrap: anywhere;
+            pointer-events: none;
+        }
+
+            .markdown-button-preview .button {
+                margin: 0;
+                max-width: 100%;
+            }
+
+        .markdown-link-close {
+            position: absolute;
+            top: -16px;
+            right: -16px;
+            width: 44px;
+            height: 44px;
+            padding: 0;
+            border-radius: 50%;
+            font-size: 22px;
+        }
+
+    @media (max-width: 570px) {
+        .comment-form-footer {
+            flex-wrap: wrap;
+            justify-content: space-between;
+        }
+
+            .comment-form-footer .comment-form-subscribe {
+                order: 1;
+                width: 100%;
+                padding: 6px 8px;
+            }
+
+            .comment-form-footer .comment-form-subscribe:not(:has(input)) {
+                display: none;
+            }
+    }
+
     .comment-form-subscribe {
         display: flex;
         align-items: center;

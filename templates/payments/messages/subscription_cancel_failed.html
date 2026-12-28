@@ -1,0 +1,11 @@
+{% extends "message.html" %}
+
+{% block message %}
+    <h2>Не удалось отключить автопродление</h2>
+    <p>Проверьте статус подписки в Stripe. Если она ещё активна, её можно отменить там же.</p>
+
+    <form method="post" action="{% url "stripe_portal" %}">
+        {% csrf_token %}
+        <button type="submit" class="button">Управлять подписками в Stripe</button>
+    </form>
+{% endblock %}

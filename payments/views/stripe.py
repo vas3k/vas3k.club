@@ -187,13 +187,9 @@ def stop_subscription(request, subscription_id):
 
     try:
         stripe.Subscription.cancel(subscription_id)
-    except stripe.error.InvalidRequestError as e:
-        return render(request, "error.html", {
-            "title": "Какая-то ошибочка",
-            "message": f"Stripe сказал: {str(e)}. "
-                       f"Попробуйте отменить подписку через их Customer Portal: {settings.STRIPE_CUSTOMER_PORTAL_URL}"
-                       f" (email тот же, что и здесь)"
-        })
+    except InvalidRequestError:
+        log.warning("Stripe rejected subscription cancellation for user %s", request.me.pk)
+        return render(request, "payments/messages/subscription_cancel_failed.html")
 
     return render(request, "payments/messages/subscription_stopped.html")
 
