@@ -71,7 +71,7 @@ function parseTrailingImage(cm, line) {
 
 function previewImages(cm) {
     const previews = new Map();
-    let parsedLines = new WeakMap();
+    const parsedLines = new WeakMap();
 
     const getImage = (line) => {
         const cached = parsedLines.get(line);
@@ -83,10 +83,14 @@ function previewImages(cm) {
     };
 
     const update = (_, changes) => cm.operation(() => {
-        if (changes?.some(({ text, removed }) =>
+        const fenceChanges = changes?.filter(({ text, removed }) =>
             [...text, ...removed].some(s => s.includes("`") || s.includes("~"))
-        )) {
-            parsedLines = new WeakMap();
+        );
+        if (fenceChanges?.length) {
+            const fromLine = Math.min(...fenceChanges.map(({ from }) => from.line));
+            cm.eachLine(fromLine, cm.lineCount(), (line) => {
+                parsedLines.delete(line);
+            });
         }
 
         const blocks = new Map();
