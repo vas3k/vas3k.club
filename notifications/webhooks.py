@@ -3,11 +3,13 @@ import json
 
 from django.conf import settings
 from django.http import HttpResponse, HttpResponseForbidden
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from notifications.models import WebhookEvent
 
 
+@csrf_exempt
 @require_POST
 def webhook_event(request, event_type):
     secret = request.GET.get("secret", "")

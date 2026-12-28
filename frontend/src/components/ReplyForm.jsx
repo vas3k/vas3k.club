@@ -50,6 +50,7 @@ export default function ReplyForm({ commentOrder, avatarUrl, username, createCom
                 event.currentTarget.querySelector('button[type="submit"]').disabled = true;
             }}
         >
+            <input type="hidden" name="csrfmiddlewaretoken" value={window.csrfToken} />
             <input type="hidden" name="post_comment_order" value={commentOrder} />
             <input type="hidden" name="reply_to_id" value={reply.commentId} />
             <div className="reply-form">

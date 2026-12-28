@@ -31,6 +31,7 @@
             </div>
 
             <form action="." method="post">
+                {% csrf_token %}
                 <div>
                     <textarea
                         name="comment"

@@ -8,6 +8,10 @@ The Club uses `users.User` and its own sessions. `club.middleware.me` calls `aut
 - JSON views use `api()`. A service token acts as the app owner. A bearer token selects the token user. Otherwise the cookie identity can apply. Check required scopes and use the resolved actor even when a browser session is absent.
 - Telegram handlers look up a linked Club member from the Telegram identity. A Telegram group role grants no website role by itself.
 
+## CSRF
+
+Django’s `CsrfViewMiddleware` protects browser writes. Include `{% csrf_token %}` in internal POST forms. Use `ClubApi` for same-origin requests and `window.csrfToken` for React forms. Login rotates the token. CSRF failures return HTTP 403 with the Club error page or a JSON error for API and AJAX requests. The API decorator checks CSRF unless a verified service or bearer token supplies the actor. OAuth consent requires CSRF. Token exchange, revocation and provider webhooks authenticate independently. Test with `Client(enforce_csrf_checks=True)`.
+
 ## Authorize the operation
 
 Use `get_access_denied_reason` for the shared account checks and the domain’s own predicates for object access. Admission and paid time have separate meanings. Check draft access, public audience, private profiles and room filtering where the resource is read. Repeat authorization on the write endpoint. [Member states](../community/membership-and-profiles.md)

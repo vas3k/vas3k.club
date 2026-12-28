@@ -1,5 +1,6 @@
 import Lightense from "lightense-images";
 
+import ClubApi from "./lib/api.service";
 import { parseAndRenderMentions } from "./lib/mentions";
 import { isCommunicationForm } from "./lib/utils";
 import { getCollapsedCommentThreadsSet, collapseCommentThread } from "./lib/comments";
@@ -154,7 +155,12 @@ const App = {
                     return;
                 }
 
-                const response = await fetch(link.href, { method: "POST" });
+                const response = await ClubApi.fetch(link.href, { method: "POST" });
+                if (response.status === 403 && response.headers.get("Content-Type")?.includes("application/json")) {
+                    const { error } = await response.json();
+                    alert(error.message);
+                    return;
+                }
                 if (response.redirected) {
                     window.location.href = response.url;
                 } else {

@@ -18,7 +18,6 @@
             <br>
 
             <form action="{% url "pay" %}" method="get">
-                {% csrf_token %}
                 <input type="hidden" name="product_code" value="club1_invite">
                 <input type="hidden" name="is_invite" value="true">
                 <button type="submit" class="button">🎁 Купить инвайт-код</button>
@@ -27,6 +26,7 @@
             {% if me.is_god %}
                 <br>
                 <form action="{% url "godmode_generate_invite_code" %}" method="post">
+                    {% csrf_token %}
                     <button class="button">💣 Сгенерировать инвайт</button>
                 </form>
             {% endif %}

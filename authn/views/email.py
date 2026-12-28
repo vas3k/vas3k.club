@@ -86,4 +86,4 @@ def email_login_code(request):
 
     redirect_to = goto if is_safe_url(goto) else reverse("profile", args=[user.slug])
     response = redirect(redirect_to)
-    return set_session_cookie(response, user, session)
+    return set_session_cookie(request, response, user, session)

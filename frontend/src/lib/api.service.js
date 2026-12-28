@@ -1,10 +1,14 @@
 const ClubApi = {
+    fetch(href, params = {}) {
+        const headers = { Accept: "application/json", ...params.headers };
+        if (params.method && params.method !== "GET") {
+            headers["X-CSRFToken"] = window.csrfToken;
+        }
+        return fetch(href, { ...params, mode: "same-origin", headers });
+    },
+
     async request(href, params = {}) {
-        const response = await fetch(href, {
-            credentials: "include",
-            ...params,
-            headers: { Accept: "application/json", ...params.headers },
-        });
+        const response = await this.fetch(href, params);
         const data = await response.json();
         if (!response.ok) {
             const error = data.error || {};

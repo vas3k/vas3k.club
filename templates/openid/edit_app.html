@@ -64,6 +64,7 @@
 
             <div class="block-description block-description-center">
                 <form action="{% url "delete_app" app.id %}" method="post">
+                    {% csrf_token %}
                     <button class="button button-red" onclick="return confirm('Точно удалить? Все токены будут обнулены');">Удалить приложение</button>
                 </form>
             </div>

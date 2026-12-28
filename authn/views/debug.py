@@ -46,7 +46,7 @@ def debug_dev_login(request):
         useragent=parse_useragent(request),
     )
 
-    return set_session_cookie(redirect("profile", user.slug), user, session)
+    return set_session_cookie(request, redirect("profile", user.slug), user, session)
 
 
 def debug_random_login(request):
@@ -82,7 +82,7 @@ def debug_random_login(request):
         useragent=parse_useragent(request),
     )
 
-    return set_session_cookie(redirect("profile", user.slug), user, session)
+    return set_session_cookie(request, redirect("profile", user.slug), user, session)
 
 
 def debug_login(request, user_slug):
@@ -96,4 +96,4 @@ def debug_login(request, user_slug):
         useragent=parse_useragent(request),
     )
 
-    return set_session_cookie(redirect("profile", user.slug), user, session)
+    return set_session_cookie(request, redirect("profile", user.slug), user, session)

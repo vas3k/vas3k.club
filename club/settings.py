@@ -60,6 +60,7 @@ MIDDLEWARE = [
     "club.middleware.CrashLoggingMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "club.middleware.me",
     "club.middleware.ExceptionMiddleware",
@@ -271,6 +272,8 @@ OPENID_JWT_ALGORITHM = "RS256"
 OPENID_JWT_EXPIRE_SECONDS = 24 * 60 * 60  # 24 hours
 OPENID_CODE_EXPIRE_SECONDS = 300  # 5 minutes
 
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_FAILURE_VIEW = "authn.views.auth.csrf_failure"
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 MEDIA_UPLOAD_URL = "https://i.vas3k.club/upload/multipart/"

@@ -4,6 +4,7 @@ import os
 import stripe
 from django.http import HttpResponse
 from django.template import loader
+from django.views.decorators.csrf import csrf_exempt
 from django_q.tasks import async_task
 
 from club.exceptions import BadRequest
@@ -24,6 +25,7 @@ STRIPE_TICKETS_WEBHOOK_SECRET = os.getenv("STRIPE_TICKETS_WEBHOOK_SECRET")
 STRIPE_TICKETS_API_KEY = os.getenv("STRIPE_TICKETS_API_KEY")
 
 
+@csrf_exempt
 def stripe_ticket_sale_webhook(request):
     try:
         event = parse_stripe_webhook_event(

@@ -7,6 +7,7 @@ from authlib.oauth2.rfc6749 import InvalidClientError, UnsupportedResponseTypeEr
 from django.conf import settings
 from django.shortcuts import render
 from django.urls import reverse
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from joserfc.jwk import RSAKey
 
@@ -57,11 +58,13 @@ def openid_authorize(request):
     return server.create_authorization_response(request, grant_user=None)
 
 
+@csrf_exempt
 @require_http_methods(["POST"])
 def openid_issue_token(request):
     return server.create_token_response(request)
 
 
+@csrf_exempt
 @require_http_methods(["POST"])
 def openid_revoke_token(request):
     return server.create_endpoint_response(RevocationEndpoint.ENDPOINT_NAME, request)

@@ -15,6 +15,7 @@
 
             <div class="block-description block-description-center">
                 <form action="." method="post">
+                    {% csrf_token %}
                     <button type="submit" class="button button-big">Да, я хочу!</button>
                 </form>
             </div>

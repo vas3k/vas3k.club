@@ -6,6 +6,7 @@ from authlib.oauth2 import OAuth2Error
 from authlib.oauth2.rfc6749 import MissingAuthorizationError
 from django.http import Http404, JsonResponse
 from django.http.response import HttpResponseBase
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
 
 from authn.models.openid import OAuth2App, OAuth2Token
 from authn.providers.openid import oauth2_token_validator
@@ -18,6 +19,8 @@ log = logging.getLogger(__name__)
 
 def api(require_auth=True, scopes=None):
     def decorator(view):
+        # Defer CSRF until we know whether a verified API token supplied the identity.
+        @csrf_exempt
         @functools.wraps(view)
         def wrapper(request, *args, **kwargs):
             request.oauth_token = None
@@ -65,7 +68,10 @@ def api(require_auth=True, scopes=None):
                 if reason:
                     raise ApiAccessDenied(code=reason)
 
-            # execute view and catch exceptions
+            handler = dispatch if request.oauth_token else cookie_view
+            return handler(request, *args, **kwargs)
+
+        def dispatch(request, *args, **kwargs):
             try:
                 results = view(request, *args, **kwargs)
             except Http404 as ex:
@@ -89,6 +95,7 @@ def api(require_auth=True, scopes=None):
 
             return JsonResponse(results, json_dumps_params={"ensure_ascii": False})
 
+        cookie_view = csrf_protect(dispatch)
         return wrapper
     return decorator
 

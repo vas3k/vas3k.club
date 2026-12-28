@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 
 from django.conf import settings
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 
 from authn.helpers import is_safe_url, get_access_denied_reason
 from authn.decorators.api import api
@@ -103,12 +103,9 @@ class ApiDecoratorAccessControlTests(TestCase):
 
     @staticmethod
     def _make_request(**user_overrides):
-        return SimpleNamespace(
-            me=GetAccessDeniedReasonTests._make_user(**user_overrides),
-            headers={},
-            GET={},
-            COOKIES={},
-        )
+        request = RequestFactory().get("/")
+        request.me = GetAccessDeniedReasonTests._make_user(**user_overrides)
+        return request
 
     def test_active_user_passes(self):
         result = self._dummy_view(self._make_request())
@@ -148,12 +145,9 @@ class ApiDecoratorAuthResolutionTests(TestCase):
 
     @staticmethod
     def _make_request(me=None, headers=None, get_params=None):
-        return SimpleNamespace(
-            me=me,
-            headers=headers or {},
-            GET=get_params or {},
-            COOKIES={},
-        )
+        request = RequestFactory().get("/", data=get_params, headers=headers)
+        request.me = me
+        return request
 
     def test_public_endpoint_anonymous_succeeds(self):
         """require_auth=False with no credentials should succeed."""

@@ -6,10 +6,11 @@ from urllib.parse import urlparse
 
 from django.conf import settings
 from django.core.cache import cache
+from django.middleware.csrf import rotate_token
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from authn.cache import AUTH_TOKEN_CACHE_TIMEOUT, auth_token_cache_key, clear_auth_token_cache
+from authn.cache import AUTH_TOKEN_CACHE_TIMEOUT, auth_token_cache_key
 from authn.models.session import Session
 from common.request import parse_ip_address, parse_useragent
 from users.models.user import User
@@ -120,7 +121,8 @@ def auth_switch(yes, no):
     return result
 
 
-def set_session_cookie(response, user, session):
+def set_session_cookie(request, response, user, session):
+    rotate_token(request)
     response.set_cookie(
         key="token",
         value=session.token,

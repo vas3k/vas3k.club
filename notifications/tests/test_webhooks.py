@@ -1,7 +1,7 @@
 import json
 from urllib.parse import urlencode
 
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from notifications.models import WebhookEvent
@@ -19,7 +19,7 @@ class WebhookTestMixin:
         return url
 
     def _post_webhook(self, event_type="email_bounce", data=None, secret=VALID_SECRET):
-        return self.client.post(
+        return Client(enforce_csrf_checks=True).post(
             self._webhook_url(event_type=event_type, secret=secret),
             data=json.dumps(data if data is not None else {}),
             content_type="application/json",
@@ -90,7 +90,7 @@ class WebhookEmptySecretsTest(WebhookTestMixin, TestCase):
 class WebhookBodyParsingTest(WebhookTestMixin, TestCase):
 
     def _post_raw(self, body):
-        return self.client.post(
+        return Client(enforce_csrf_checks=True).post(
             self._webhook_url(secret=VALID_SECRET),
             data=body,
             content_type="application/json",

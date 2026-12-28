@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.views.decorators.csrf import csrf_exempt
 from yookassa import Configuration, Payment as YookassaPayment
 
 from club.exceptions import BadRequest
@@ -103,6 +104,7 @@ def rubles(request):
     })
 
 
+@csrf_exempt
 def yookassa_webhook(request):
     try:
         webhook = parse_yookassa_webhook_event(request)

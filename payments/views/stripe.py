@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.views.decorators.csrf import csrf_exempt
 from stripe.error import InvalidRequestError
 
 from authn.decorators.auth import require_auth
@@ -171,6 +172,7 @@ def stop_subscription(request, subscription_id):
     return render(request, "payments/messages/subscription_stopped.html")
 
 
+@csrf_exempt
 def stripe_webhook(request):
     try:
         event = parse_stripe_webhook_event(request, settings.STRIPE_WEBHOOK_SECRET)

@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
 from django.http import JsonResponse
+from django.middleware.csrf import get_token
 from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -53,6 +54,8 @@ class TestApiResponses(SimpleTestCase):
     def test_domain_error_preserves_code_and_recovery_data(self):
         request = RequestFactory().post("/example.json")
         request.me = None
+        request.META["HTTP_X_CSRFTOKEN"] = get_token(request)
+        request.COOKIES["csrftoken"] = request.META["CSRF_COOKIE"]
         mutation = Mock(side_effect=RateLimitException(data={"saved_text": "unsent comment"}))
         view = api(require_auth=False)(mutation)
 

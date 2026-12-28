@@ -185,6 +185,7 @@
                 </label>
 
                 <form action="{% url "edit_note" user.slug %}" method="post" class="profile-note-form">
+                    {% csrf_token %}
                     <textarea name="text" class="profile-note-form-text" id="profile-note-form-text">{{ note.text | default:"" }}</textarea>
 
                     <button type="submit" class="button button-small profile-note-form-button">

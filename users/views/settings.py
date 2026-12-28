@@ -7,7 +7,6 @@ from django.db.models import OuterRef, Subquery
 from django.http import Http404
 from django.shortcuts import redirect, get_object_or_404, render
 from django.urls import reverse
-from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 from django_q.tasks import async_task
 
@@ -176,7 +175,6 @@ def request_data(request, user_slug):
 
 
 @require_auth
-@ensure_csrf_cookie
 def edit_sessions(request, user_slug):
     if user_slug == "me" and request.me:
         return redirect("edit_sessions", request.me.slug, permanent=False)
@@ -248,7 +246,6 @@ def deactivate_other_sessions(request, user_slug):
 
 @require_auth
 @require_http_methods(["POST"])
-@csrf_protect
 def revoke_app_access(request, user_slug, app_id):
     user = get_object_or_404(User, slug=user_slug)
     if user.id != request.me.id and not request.me.is_moderator:
