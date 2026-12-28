@@ -1,7 +1,8 @@
+from django.db import transaction
 from django.views.decorators.http import require_http_methods
 
 from authn.decorators.api import api
-from club.exceptions import ApiAccessDenied
+from club.exceptions import ApiAccessDenied, ApiBadRequest
 from common.api import API
 from invites.models import Invite
 from payments.models import Payment
@@ -25,19 +26,16 @@ def api_gift_invite_link(request):
     reference = str(data.get("reference") or "admin-" + random_string(length=16))
     telegram_user_id = str(data["telegram_user_id"]) if data.get("telegram_user_id") is not None else None
 
-    invite = Invite.objects.create(
-        user=request.me,
-        payment=Payment.create(
+    with transaction.atomic():
+        payment, created = Payment.get_or_create_success(
             reference=reference,
             user=request.me,
             product=PRODUCTS["club1_invite"],
-            status=Payment.STATUS_SUCCESS,
-            data={
-                "source": "admin",
-                "telegram_user_id": telegram_user_id
-            }
+            data={"source": "admin", "telegram_user_id": telegram_user_id},
         )
-    )
+        if not created:
+            raise ApiBadRequest(message="Платёж с таким reference уже существует")
+        invite = Invite.objects.create(user=request.me, payment=payment)
 
     return {
         "invite": invite.to_dict(),

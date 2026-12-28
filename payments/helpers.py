@@ -10,9 +10,38 @@ from yookassa.domain.notification import WebhookNotification
 
 from club.exceptions import BadRequest
 from common.request import parse_ip_address
+from payments.exceptions import PaymentException, PaymentNotFound
+from payments.models import Payment
+from payments.products import PRODUCTS, YOOKASSA_PRODUCTS
 from users.models.user import User
 
 log = logging.getLogger(__name__)
+
+
+@transaction.atomic
+def finish_payment(reference, data, *, expected_product_code=None):
+    payment = Payment.objects.select_for_update().filter(reference=reference).first()
+
+    if not payment:
+        raise PaymentNotFound()
+    if payment.status == Payment.STATUS_SUCCESS:
+        return payment
+
+    if expected_product_code is not None:
+        if expected_product_code != payment.product_code:
+            raise PaymentException()
+        product = YOOKASSA_PRODUCTS.get(payment.product_code)
+    else:
+        product = PRODUCTS.get(payment.product_code)
+
+    if payment.status != Payment.STATUS_STARTED or not product or not payment.user_id:
+        raise PaymentException()
+
+    payment.status = Payment.STATUS_SUCCESS
+    payment.data = json.dumps(data)
+    payment.save(update_fields=["status", "data"])
+    product["activator"](product, payment, payment.user)
+    return payment
 
 
 def parse_stripe_webhook_event(request, webhook_secret, **kwargs):

@@ -4,6 +4,7 @@ from datetime import datetime
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
@@ -13,7 +14,7 @@ from stripe.error import InvalidRequestError
 from authn.decorators.auth import require_auth
 from club.exceptions import BadRequest
 from payments.exceptions import PaymentException
-from payments.helpers import parse_stripe_webhook_event
+from payments.helpers import finish_payment, parse_stripe_webhook_event
 from payments.models import Payment
 from payments.products import PRODUCTS, find_by_stripe_id, IS_TEST_STRIPE
 from payments.service import stripe
@@ -178,48 +179,53 @@ def stop_subscription(request, subscription_id):
 def stripe_webhook(request):
     try:
         event = parse_stripe_webhook_event(request, settings.STRIPE_WEBHOOK_SECRET)
+
+        if event["type"] in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}:
+            session = event["data"]["object"]
+            status = session.get("payment_status")
+
+            if status != "paid":
+                log.warning("Stripe checkout not paid: %s", status)
+                pending = status in {"unpaid", "no_payment_required"}
+                return HttpResponse("[not paid]", status=200 if pending else 400)
+
+            finish_payment(session["id"], session)
+            return HttpResponse("[ok]", status=200)
     except BadRequest as ex:
         return HttpResponse(ex.message, status=ex.code)
-
-    if event["type"] == "checkout.session.completed":
-        session = event["data"]["object"]
-        try:
-            payment = Payment.finish(
-                reference=session["id"],
-                status=Payment.STATUS_SUCCESS,
-                data=session,
-            )
-        except PaymentException:
-            return HttpResponse("[payment not found]", status=400)
-
-        product = PRODUCTS[payment.product_code]
-        product["activator"](product, payment, payment.user)
-        return HttpResponse("[ok]", status=200)
+    except PaymentException:
+        return HttpResponse("[payment unavailable]", status=409)
 
     if event["type"] == "invoice.paid":
         invoice = event["data"]["object"]
-        if invoice["billing_reason"] == "subscription_create":
-            # already processed in "checkout.session.completed" event
+
+        if invoice["billing_reason"] != "subscription_cycle":
             return HttpResponse("[ok]", status=200)
 
-        user = User.objects.filter(stripe_id=invoice["customer"]).first()
-        # todo: do we need throw error in case user not found?
+        customer_id = invoice.get("customer")
+        user = User.objects.filter(stripe_id=customer_id).first() if customer_id else None
 
-        payment = Payment.create(
-            reference=invoice["id"],
-            user=user,
-            product=find_by_stripe_id(invoice["lines"]["data"][0]["plan"]["id"]),
-            data=invoice,
-            status=Payment.STATUS_SUCCESS,
-        )
-        product = PRODUCTS[payment.product_code]
-        product["activator"](product, payment, user)
+        if not user:
+            return HttpResponse("[customer not found]", status=409)
+
+        lines = (invoice.get("lines") or {}).get("data") or []
+        plan = lines[0].get("plan") if lines else None
+        product = find_by_stripe_id(plan.get("id")) if plan else None
+
+        if not product or not product.get("recurrent"):
+            return HttpResponse("[unknown product]", status=400)
+
+        with transaction.atomic():
+            payment, created = Payment.get_or_create_success(invoice["id"], user, product, invoice)
+
+            if created:
+                product["activator"](product, payment, user)
+            elif payment.status != Payment.STATUS_SUCCESS:
+                return HttpResponse("[payment unavailable]", status=409)
         return HttpResponse("[ok]", status=200)
 
     if event["type"] in {"customer.created", "customer.updated"}:
         customer = event["data"]["object"]
         User.objects.filter(email=customer["email"]).update(stripe_id=customer["id"])
-        return HttpResponse("[ok]", status=200)
 
-    return HttpResponse("[unknown event]", status=400)
-
+    return HttpResponse("[ok]", status=200)

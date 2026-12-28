@@ -1,3 +1,5 @@
+from django import forms
+
 from badges.models import UserBadge, Badge
 from bookmarks.models import PostBookmark
 from comments.models import Comment
@@ -272,6 +274,7 @@ ADMIN = ClubAdmin(
                 ),
                 ClubAdminModel(
                     model=Invite,
+                    widgets={"payment": forms.TextInput(attrs={"placeholder": "UUID платежа, не reference"})},
                     title="Инвайты",
                     icon="🎁",
                     name="invites",

@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta
 import uuid
-from django.conf import settings
+
 from django.test import TestCase
 
+from payments.helpers import finish_payment
 from payments.models import Payment
 from payments.exceptions import PaymentNotFound
 from payments import products
@@ -55,9 +56,7 @@ class TestPaymentModel(TestCase):
         self.assertIsNone(payment)
 
     def test_finish_payment_positive(self):
-        result: Payment = Payment.finish(reference=self.existed_payment.reference,
-                                         status=Payment.STATUS_SUCCESS,
-                                         data={"some": "data"})
+        result = finish_payment(self.existed_payment.reference, {"some": "data"})
 
         self.assertIsNotNone(result)
         # check it persistent
@@ -69,9 +68,7 @@ class TestPaymentModel(TestCase):
 
     def test_finish_non_existent_payment_exception(self):
         with self.assertRaises(PaymentNotFound):
-            result = Payment.finish(reference="wrong-not-existed-reference",
-                                    status=Payment.STATUS_FAILED,
-                                    data={"some": "data"})
+            finish_payment("wrong-not-existed-reference", {"some": "data"})
 
 
 class TestProducts(TestCase):

@@ -12,7 +12,7 @@ from yookassa import Configuration, Payment as YookassaPayment
 
 from club.exceptions import BadRequest
 from payments.exceptions import PaymentException
-from payments.helpers import parse_yookassa_webhook_event
+from payments.helpers import finish_payment, parse_yookassa_webhook_event
 from payments.models import Payment
 from payments.products import YOOKASSA_PRODUCTS
 from users.models.user import User
@@ -132,39 +132,20 @@ def yookassa_webhook(request):
             return HttpResponse("[invalid payment status]", status=400)
 
         # Берём email и product из верифицированного ответа ЮКассы
-        email = real_payment.metadata.get("email")
-        product_code = real_payment.metadata.get("product")
+        metadata = real_payment.metadata or {}
+        product_code = metadata.get("product")
 
-        if not email or not product_code:
+        if not metadata.get("email") or not product_code:
             log.warning(
                 f"Отсутствуют метаданные в платеже {webhook.object.id}"
             )
             return HttpResponse("[invalid metadata]", status=400)
 
-        # Проверяем что продукт существует в нашем каталоге
-        product = YOOKASSA_PRODUCTS.get(product_code)
-        if not product:
-            log.warning(
-                f"Неизвестный код продукта в платеже "
-                f"{webhook.object.id}: {product_code}"
-            )
-            return HttpResponse("[unknown product]", status=400)
-
-        user = User.objects.filter(email=email).first()
-
         try:
-            payment = Payment.finish(
-                reference=webhook.object.id,
-                status=Payment.STATUS_SUCCESS,
-                data=webhook.json(),
-            )
+            finish_payment(webhook.object.id, webhook.json(), expected_product_code=product_code)
         except PaymentException:
-            return HttpResponse("[payment not found]", status=400)
+            return HttpResponse("[payment unavailable]", status=400)
 
-        if not user:
-            user = payment.user
-
-        product["activator"](product, payment, user)
         return HttpResponse("[ok]", status=200)
 
     return HttpResponse("[unknown event]", status=200)

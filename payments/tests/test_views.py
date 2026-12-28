@@ -8,7 +8,6 @@ from django.urls import reverse
 from django.test import Client, TestCase
 import json
 import time
-from unittest import skip
 from unittest.mock import patch
 
 from bs4 import BeautifulSoup
@@ -319,7 +318,6 @@ class TestStripeWebhookView(TestCase):
                                     self.existed_user.membership_expires_at + product['data']['timedelta'],
                                     delta=timedelta(seconds=10))
 
-    @skip("do we need throw error in case payment not found?")
     def test_event_checkout_session_completed_negative_payment_not_found(self):
         # given
         strip_secret = "stripe_secret"
@@ -401,7 +399,6 @@ class TestStripeWebhookView(TestCase):
                                     self.existed_user.membership_expires_at + product['data']['timedelta'],
                                     delta=timedelta(seconds=10))
 
-    @skip("do we need throw error in case payment not found?")
     def test_event_invoice_paid_negative_user_not_found(self):
         # given
         strip_secret = "stripe_secret"
