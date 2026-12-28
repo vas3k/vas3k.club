@@ -17,12 +17,6 @@ from users.models.user import User
 
 log = logging.getLogger(__name__)
 
-PATH_PREFIXES_WITHOUT_AUTH = [
-    "/profile/",
-    "/auth/",
-    "/intro/",
-]
-
 
 def is_safe_url(url):
     if not url:
@@ -99,7 +93,7 @@ def check_user_permissions(request, **context):
     if not request.me:
         return render(request, "auth/access_denied.html", context)
 
-    if any(request.path.startswith(prefix) for prefix in PATH_PREFIXES_WITHOUT_AUTH):
+    if request.path == "/intro/" or request.path.startswith(("/profile/", "/auth/")):
         return None
 
     reason = get_access_denied_reason(request.me)
