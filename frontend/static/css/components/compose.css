@@ -135,16 +135,6 @@
         container-type: inline-size;
     }
 
-    .CodeMirror .editor-inline-image-preview {
-        display: inline-block;
-        height: 1.5em;
-        max-width: 3em;
-        object-fit: cover;
-        vertical-align: middle;
-        margin-left: 0.35em;
-        border-radius: 4px;
-    }
-
         .CodeMirror .editor-image-preview img {
             display: block;
             max-width: 100%;

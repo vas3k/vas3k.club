@@ -38,7 +38,7 @@ function insertInEditor(cm) {
         cm.replaceSelection(placeholder, "end");
         end = cm.getCursor();
         if (!inTable) {
-            cm.triggerOnKeyDown(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13 }));
+            cm.execCommand("continueMarkdownNewline");
         }
         suffixEnd = cm.getCursor();
     });

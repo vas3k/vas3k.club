@@ -125,12 +125,12 @@ it("previews trailing images in quotes, spoilers, lists and line ends only", () 
         [10, [b]],
         [11, [b]],
     ]);
+    expect(cm.lineInfo(0).widgets[0].node.querySelector("img").getAttribute("alt")).toBe("");
+    expect(cm.lineInfo(1).widgets[0].node.querySelector("img").getAttribute("alt")).toBe("Подпись .image-wide");
 
-    const inlineSrcs = cm.getAllMarks()
-        .map(mark => mark.replacedWith)
-        .filter(el => el?.classList?.contains("editor-inline-image-preview"))
-        .map(el => el.getAttribute("src"));
-    expect(inlineSrcs).toEqual([a]);
+    // Removing the opening code fence reveals the previously hidden preview below it.
+    cm.replaceRange("", { line: 14, ch: 0 }, { line: 14, ch: 11 });
+    expect(cm.lineInfo(15).widgets?.[0].node.querySelector("img")?.getAttribute("src")).toBe(a);
 });
 
 it.each([false, true])("completes a post mention at the cursor (mobile %s)", async (mobile) => {
