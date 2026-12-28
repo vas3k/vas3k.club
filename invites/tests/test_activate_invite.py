@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
-from django.test import TestCase
+from bs4 import BeautifulSoup
+from django.test import Client, TestCase
 from django.urls import reverse
 from django_q import brokers
 from django_q.signing import SignedPackage
@@ -102,6 +104,35 @@ class ActivateInviteTests(TestCase):
         self.assertIsNotNone(code)
 
         self.assertContains(response, "Вам отправлен код!", status_code=200)
+
+    @patch("notifications.email.users.send_transactional_email")
+    def test_email_button_returns_new_member_to_invite(self, send_email):
+        email = "new+invite@test.com"
+        activate = reverse("activate_invite", args=[self.invite.code])
+        show = reverse("show_invite", args=[self.invite.code])
+        self.client.post(activate, {"email": email})
+        user = User.objects.get(email=email)
+        expires_before = user.membership_expires_at
+
+        task = SignedPackage.loads(self.broker.dequeue()[0][1])
+        self.assertEqual(task["func"].__name__, "send_auth_email")
+        task["func"](*task["args"], **task["kwargs"])
+        letter = BeautifulSoup(send_email.call_args.kwargs["html"], "html.parser")
+
+        browser = Client(enforce_csrf_checks=True)
+        page = browser.get(letter.select_one("a.button")["href"], follow=True)
+        self.assertRedirects(page, show)
+        self.invite.refresh_from_db()
+        self.assertIsNone(self.invite.used_at)
+
+        form = BeautifulSoup(page.content, "html.parser").select_one(f'form[action="{activate}"]')
+        data = {field["name"]: field["value"] for field in form.select("input[name]")}
+        response = browser.post(activate, data, follow=True)
+        self.assertEqual(response.request["PATH_INFO"], reverse("intro"))
+        self.invite.refresh_from_db()
+        user.refresh_from_db()
+        self.assertEqual(self.invite.invited_user, user)
+        self.assertEqual(user.membership_expires_at, expires_before + PRODUCTS["club1_invite"]["data"]["timedelta"])
 
     def test_anonymous_new_user_activates_after_email_code(self):
         new_email = "newbie@test.com"

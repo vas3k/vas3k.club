@@ -36,7 +36,10 @@
 
                 <br><br>
 
-                <a href="{% url "stop_subscription" subscription.id %}" class="button button-small" onclick="return confirm('Точно отключаем?')">Отключить</a>
+                <form method="post" action="{% url "stop_subscription" subscription.id %}" onsubmit="return confirm('Точно отключаем?')">
+                    {% csrf_token %}
+                    <button type="submit" class="button button-small">Отключить</button>
+                </form>
             </div>
         {% endfor %}
 

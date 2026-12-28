@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.template import loader, TemplateDoesNotExist
+from django.urls import reverse
 
 from authn.models.session import Code
 from users.moderation import UserRejectReason
@@ -55,12 +56,18 @@ def send_user_rejected_email(user: User, reason: UserRejectReason):
     )
 
 
-def send_auth_email(user: User, code: Code):
+def send_auth_email(user: User, code: Code, goto: str | None = None):
+    query = {"email": code.recipient, "code": code.code}
+
+    if goto:
+        query["goto"] = goto
+
+    login_url = settings.APP_HOST + reverse("email_login_code", query=query)
     auth_template = loader.get_template("notifications/emails/auth.html")
     send_transactional_email(
         recipient=user.email,
         subject=f"{code.code} — ваш код для входа",
-        html=auth_template.render({"user": user, "code": code}),
+        html=auth_template.render({"user": user, "code": code, "login_url": login_url}),
         tags=["auth"]
     )
 

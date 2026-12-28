@@ -11,7 +11,7 @@
 
 ## Admission and renewal
 
-A subscription activation grants membership time. An invite links a payment to a claim. Check use and expiry before redemption. The email flow creates or retrieves the account and sends a login code. The signed-in claim conditionally marks the unused invite and activates the subscription in a transaction. [Payments](../development/payments-and-webhooks.md)
+A subscription activation grants membership time. An invite links a payment to a claim. Check use and expiry before redemption. The email flow creates or retrieves the account and sends a login code. Both manual code entry and the email login button return to the same invite for explicit confirmation. The signed-in claim conditionally marks the unused invite and activates the subscription in a transaction. [Payments](../development/payments-and-webhooks.md)
 
 A new member submits a profile and intro for [review](moderation.md). Submission also refreshes their map data. A rejected member can revise the intro. Keep authentication, intro and renewal paths reachable when normal content access is restricted. Renewing paid time and approving an intro affect separate fields.
 

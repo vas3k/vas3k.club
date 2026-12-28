@@ -5,12 +5,13 @@ import os
 import uuid
 
 from django.urls import reverse
-from django.test import TestCase
+from django.test import Client, TestCase
 import json
 import time
 from unittest import skip
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
 from stripe.webhook import WebhookSignature
 
 import authn.models.session
@@ -18,6 +19,7 @@ import authn.models.session
 from payments.models import Payment
 from payments.products import PRODUCTS
 from debug.helpers import HelperClient
+from debug.utils_for_tests import login
 from users.models.user import User
 
 
@@ -218,8 +220,26 @@ class TestStopSubscriptionView(TestCase):
         )
 
     def setUp(self):
-        self.client = HelperClient(user=self.user)
-        self.client.authorise()
+        self.client = Client(enforce_csrf_checks=True)
+        login(self.client, self.user)
+        self.url = reverse("stop_subscription", args=["sub_own"])
+        subscription = {
+            "id": "sub_own",
+            "current_period_end": int(self.user.membership_expires_at.timestamp()),
+            "plan": {"amount": 2500, "interval": "year"},
+        }
+
+        with patch("users.views.settings.stripe.Subscription.list", return_value={"data": [subscription]}):
+            page = self.client.get(reverse("edit_payments", args=[self.user.slug]))
+
+        form = BeautifulSoup(page.content, "html.parser").select_one(f'form[method="post"][action="{self.url}"]')
+        self.token = form.select_one('[name="csrfmiddlewaretoken"]')["value"]
+
+    def test_rejects_get_and_missing_csrf_before_calling_stripe(self, mocked_stripe):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        mocked_stripe.Subscription.retrieve.assert_not_called()
+        mocked_stripe.Subscription.cancel.assert_not_called()
 
     def test_cancels_own_subscription(self, mocked_stripe):
         mocked_stripe.Subscription.retrieve.return_value = SimpleNamespace(
@@ -227,7 +247,7 @@ class TestStopSubscriptionView(TestCase):
             customer=self.user.stripe_id,
         )
 
-        response = self.client.get(reverse("stop_subscription", args=["sub_own"]))
+        response = self.client.post(self.url, {"csrfmiddlewaretoken": self.token})
 
         mocked_stripe.Subscription.cancel.assert_called_once_with("sub_own")
         self.assertContains(response, "Автопополнение отключено", status_code=200)
@@ -238,7 +258,8 @@ class TestStopSubscriptionView(TestCase):
             customer="cus_someone_else",
         )
 
-        response = self.client.get(reverse("stop_subscription", args=["sub_foreign"]))
+        url = reverse("stop_subscription", args=["sub_foreign"])
+        response = self.client.post(url, {"csrfmiddlewaretoken": self.token})
 
         mocked_stripe.Subscription.cancel.assert_not_called()
         self.assertContains(response, "Подписка не найдена", status_code=200)
