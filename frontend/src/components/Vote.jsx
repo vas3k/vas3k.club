@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ClubApi from "../lib/api.service";
+
+const VOTE_SYNC_EVENT = "club:vote";
 
 export default function Vote({
     resource = "post",
@@ -19,6 +21,20 @@ export default function Vote({
     const [timestamp, setTimestamp] = useState(Number(initialUpvoteTimestamp));
     const busy = useRef(false);
     const [error, setError] = useState("");
+
+    useEffect(() => {
+        if (!voteUrl) return;
+        const onSync = (event) => {
+            if (event.detail?.voteUrl !== voteUrl) return;
+            setCount(event.detail.count);
+            setVoted(event.detail.voted);
+            setTimestamp(event.detail.timestamp);
+            setError("");
+        };
+        window.addEventListener(VOTE_SYNC_EVENT, onSync);
+        return () => window.removeEventListener(VOTE_SYNC_EVENT, onSync);
+    }, [voteUrl]);
+
     async function toggle(event) {
         event.preventDefault();
         if (
@@ -30,10 +46,16 @@ export default function Vote({
         busy.current = true;
         try {
             const data = await ClubApi[voted ? "delete" : "post"](voteUrl);
-            setCount(Number(data[resource].upvotes));
+            const nextCount = Number(data[resource].upvotes);
+            setCount(nextCount);
             setVoted(data.is_voted);
             setTimestamp(data.upvoted_timestamp);
             setError("");
+            if (voteUrl) {
+                window.dispatchEvent(new CustomEvent(VOTE_SYNC_EVENT, {
+                    detail: { voteUrl, count: nextCount, voted: data.is_voted, timestamp: data.upvoted_timestamp },
+                }));
+            }
         } catch (failure) {
             setError(failure.message);
         } finally {

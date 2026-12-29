@@ -52,4 +52,21 @@ describe("PostUpvote", () => {
         expect(view.container.querySelector(".fas.fa-check-square")).not.toBeNull();
         expect(view.container.querySelector(".upvote-checkbox-caption")).toBeNull();
     });
+    it("syncs multiple upvote buttons for the same post", async () => {
+        ClubApi.post.mockResolvedValue({ post: { upvotes: 11 }, is_voted: true, upvoted_timestamp: Date.now() });
+        ClubApi.delete.mockResolvedValue({ post: { upvotes: 10 }, is_voted: false, upvoted_timestamp: 0 });
+        view = render(PostUpvote, { initialUpvotes: 10, voteUrl: "/post/sync/votes.json", hoursToRetractVote: 1 });
+        const second = render(PostUpvote, { initialUpvotes: 10, voteUrl: "/post/sync/votes.json", hoursToRetractVote: 1 });
+        try {
+            await act(async () => view.container.querySelector("a").click());
+            expect(second.container.textContent).toBe("11");
+            expect(second.container.firstChild.className).toContain("upvote-voted");
+
+            await act(async () => second.container.querySelector("a").click());
+            expect(view.container.textContent).toBe("10");
+            expect(view.container.firstChild.className).not.toContain("upvote-voted");
+        } finally {
+            second.unmount();
+        }
+    });
 });

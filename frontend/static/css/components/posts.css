@@ -32,6 +32,104 @@
     padding-right: 15px;
 }
 
+.post-actions-meta,
+.post-actions-controls {
+    display: inline;
+}
+
+.post-actions-upvote,
+.post-actions-line-bottom {
+    display: none;
+}
+
+@media only screen and (max-width: 1024px) {
+    .post-actions-line {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        opacity: 1;
+        overflow: visible;
+    }
+
+    .post-actions-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 14px;
+        opacity: 0.6;
+    }
+
+    .post-actions-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .post-actions-line .post-actions-line-item {
+        padding-right: 0;
+    }
+
+    .post-actions-controls > a,
+    .post-actions-controls > [data-island="PostBookmark"] a {
+        opacity: 0.6;
+    }
+
+    .post-actions-controls:has(.upvote-type-checkbox) .post-action-label {
+        display: none;
+    }
+
+    .post-actions-upvote {
+        display: inline-flex;
+    }
+
+    .post-actions-upvote .upvote {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px;
+        font-size: 100%;
+        line-height: 1.3;
+    }
+
+    .post-actions-upvote .upvote::before {
+        position: static;
+        transform: none;
+        font-size: 0.8em;
+    }
+
+    .post-actions-upvote .upvote-disabled {
+        padding: 4px 12px;
+    }
+
+    .post-actions-upvote .upvote-type-checkbox {
+        width: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+    }
+
+    .post-actions-upvote .upvote-checkbox-icon {
+        display: inline-flex;
+        font-size: 115%;
+        padding-bottom: 0;
+    }
+
+    .post-type-post .post-header .post-actions-meta,
+    .post-type-post .post-header .post-actions-controls,
+    .battle-title-main .post-actions-meta,
+    .battle-title-main .post-actions-controls {
+        justify-content: center;
+    }
+
+    .post-actions-line-bottom {
+        display: flex;
+        padding-top: 24px;
+        padding-bottom: 8px;
+    }
+}
+
 .post-image {
     margin-bottom: 50px;
 }
@@ -82,6 +180,71 @@
     opacity: 0.7;
     font-size: 110%;
     font-weight: 500;
+}
+
+.post-content {
+    max-width: 100%;
+}
+
+.post-layout-grid {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, var(--post-center-width, var(--normal-content-width))) 1fr;
+    column-gap: 32px;
+    align-items: start;
+}
+
+.post-content.post-layout-grid {
+    margin-top: 70px;
+}
+
+.post-content.post-layout-grid-battle {
+    margin-top: 30px;
+}
+
+.post-layout-grid > .post {
+    margin-top: 0;
+}
+
+.post-layout-grid > .post-upvote {
+    grid-column: 1;
+    justify-self: end;
+    position: sticky;
+    top: 30px;
+    margin-top: 30px;
+}
+
+.post-layout-grid > :not(.post-upvote) {
+    grid-column: 2;
+    min-width: 0;
+}
+
+@media only screen and (max-width: 1024px) {
+    .post-layout-grid {
+        grid-template-columns: minmax(0, var(--post-center-width, var(--normal-content-width)));
+        justify-content: center;
+        column-gap: 0;
+    }
+
+    .post-layout-grid > .post-upvote {
+        display: none;
+    }
+
+    .post-layout-grid > :not(.post-upvote) {
+        grid-column: 1;
+    }
+}
+
+.post-type-post {
+    max-width: 100%;
+}
+
+.post-type-post > :not(.post-text) {
+    max-width: var(--post-width);
+    margin-inline: auto;
+}
+
+.post-type-post .post-text {
+    --post-center-width: var(--post-width);
 }
 
 .post-type-post .post-header {
@@ -164,35 +327,6 @@
     max-height: 800px;
     padding-top: 40px;
     overflow: hidden;
-}
-
-.post-type-post .upvote {
-    position: absolute;
-    top: 30px;
-    left: -110px;
-    padding-left: 20px;
-    padding-right: 20px;
-}
-
-.post-type-post .upvote:not(.upvote-disabled) {
-    float: left;
-    position: sticky;
-    margin-left: -125px;
-    margin-top: 30px;
-}
-
-@media only screen and (max-width: 1024px) {
-    .post-type-post .upvote, .post-type-post .upvote:not(.upvote-disabled) {
-        top: 0;
-        left: auto;
-        right: 0;
-        z-index: 1;
-        float: right;
-        display: block;
-        margin-bottom: 1.5em;
-        margin-left: 1.5em;
-        position: relative;
-    }
 }
 
 .post-type-post .post-footer {

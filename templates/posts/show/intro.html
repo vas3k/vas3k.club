@@ -26,7 +26,7 @@
 {% endblock %}
 
 {% block post %}
-<section class="content">
+<section class="content post-content">
     <article class="post post-type-post">
         <header class="post-header">
             <h1 class="post-title">
@@ -44,20 +44,19 @@
                 {% endif %}
             </div>
         </header>
-        <section class="post-text">
-            <span data-island="PostUpvote" data-json-initial-upvotes="{{ post.upvotes }}"
-                         data-json-hours-to-retract-vote="{{settings.RETRACT_VOTE_IN_HOURS}}"
-                         data-prop-vote-url="{% url "toggle_post_vote" post.slug %}"
-                         {% if upvoted_at %}
-                            data-json-initial-is-voted="true"
-                            data-prop-initial-upvote-timestamp={{upvoted_at}}
-                         {% endif %}
-                         {% if not me|can_upvote_post:post or upvote_disabled %}data-json-is-disabled="true"{% endif %}>
-            </span>
+        <section class="post-text post-layout-grid">
+            <div class="post-upvote">
+                {% include "posts/widgets/post_upvote.html" %}
+            </div>
             <div class="text-body text-body-type-post e-content">
                 {% render_post post %}
             </div>
         </section>
+        {% if post.text|length > 1000 %}
+            <div class="post-actions-line post-actions-line-bottom">
+                {% include "posts/widgets/post_actions_line.html" with hide_meta=True %}
+            </div>
+        {% endif %}
         <section class="post-footer p-author">
             {% include "users/widgets/card.html" with user=post.author %}
         </section>
