@@ -211,6 +211,9 @@
     position: sticky;
     top: 30px;
     margin-top: 30px;
+    z-index: 2;
+    background-color: var(--bg-color);
+    border-radius: var(--button-border-radius);
 }
 
 .post-layout-grid > :not(.post-upvote) {
