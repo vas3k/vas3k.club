@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Combobox, ComboboxButton, ComboboxInput, ComboboxOption, ComboboxOptions } from "@headlessui/react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "../../static/css/components/location-select.css";
 import "../../static/css/components/search-select.css";
+
+const PIN_DELAY_MS = 150;
+const RIGHT_DOUBLE_CLICK_MS = 400;
 
 function LocationField({ name, label, placeholder, value, options, icons = {}, limit, allowCustom = false, onSelect }) {
     const [query, setQuery] = useState(null);
@@ -68,22 +71,47 @@ function LocationField({ name, label, placeholder, value, options, icons = {}, l
     );
 }
 
+function enableRightClickZoomOut(map) {
+    // Browsers don't emit dblclick for the secondary button.
+    let lastRightClick;
+    map.on("contextmenu", ({ originalEvent, point, lngLat }) => {
+        if (originalEvent.button !== 2) return;
+        const time = originalEvent.timeStamp;
+        if (lastRightClick && time - lastRightClick.time < RIGHT_DOUBLE_CLICK_MS && point.dist(lastRightClick.point) < 6) {
+            lastRightClick = null;
+            map.zoomOut({ around: lngLat });
+        } else {
+            lastRightClick = { time, point };
+        }
+    });
+}
+
 export default function ProfileLocation({
-    countryFlags, cities, initialCountry, initialCity, defaultLatitude = 0, defaultLongitude = 0, peopleUrl,
-    onboarding = false, precise = false,
+    countryFlags, cities, initialCountry, initialCity, defaultPin, peopleUrl, onboarding = false,
 }) {
     const countries = Object.keys(countryFlags);
     const [country, setCountry] = useState(initialCountry || "");
     const [city, setCity] = useState(initialCity || "");
     const options = cities[country] || {};
     const mapRef = useRef(null);
+    const markerRef = useRef(null);
+    const clickTimer = useRef(null);
     const container = useRef(null);
-    const [coordinates, setCoordinates] = useState(() => {
-        if (onboarding && !precise && Array.isArray(options[city])) return options[city];
-        return [Number(defaultLongitude), Number(defaultLatitude)];
-    });
-    const [manual, setManual] = useState(precise);
+    const [pin, setPin] = useState(() => pinForCity(city));
+    const currentPin = useEffectEvent(() => pin);
     const [error, setError] = useState("");
+
+    function pinForCity(name) {
+        if (country === defaultPin?.country && name === defaultPin.city) return defaultPin;
+
+        const coordinates = options[name];
+        return Array.isArray(coordinates) ? { coordinates, manual: false } : null;
+    }
+
+    function updatePin(next) {
+        clearTimeout(clickTimer.current);
+        setPin(next);
+    }
 
     useEffect(() => {
         let map;
@@ -92,30 +120,72 @@ export default function ProfileLocation({
                 container: container.current,
                 accessToken: "pk.eyJ1IjoidmFzM2siLCJhIjoiY2thZ254NXVwMDhkbjJ5dDk5eGh5Y21wbyJ9.wYXG58PrErQfRHTflvdSfA",
                 style: "mapbox://styles/mapbox/outdoors-v12",
-                center: coordinates,
-                zoom: coordinates[0] || coordinates[1] ? 8 : 1,
+                center: pin?.coordinates ?? [0, 0],
+                zoom: pin ? 8 : 1,
                 maxZoom: 14,
                 attributionControl: false,
                 scrollZoom: false,
             });
             map.addControl(new mapboxgl.NavigationControl(), "top-right");
-            const geolocate = new mapboxgl.GeolocateControl();
+            const geolocate = new mapboxgl.GeolocateControl({ showUserLocation: false });
             map.addControl(geolocate, "top-right");
-            geolocate.on("geolocate", () => setManual(true));
-            map.on("dragend", () => setManual(true));
-            mapRef.current = map;
-            map.on("moveend", () => {
-                const { lng, lat } = map.getCenter().wrap();
-                setCoordinates([Number(lng.toFixed(6)), Number(lat.toFixed(6))]);
+
+            function placePin(lng, lat) {
+                updatePin({ coordinates: [Number(lng.toFixed(6)), Number(lat.toFixed(6))], manual: true });
+            }
+
+            // Undo the first click on a double-click and let Mapbox handle zoom.
+            let previousPin;
+            map.on("click", ({ lngLat, originalEvent }) => {
+                clearTimeout(clickTimer.current);
+                if (originalEvent.detail === 2) {
+                    setPin(previousPin);
+                    return;
+                }
+
+                previousPin = currentPin();
+                const { lng, lat } = lngLat.wrap();
+                clickTimer.current = setTimeout(() => placePin(lng, lat), PIN_DELAY_MS);
             });
+            map.on("dblclick", () => clearTimeout(clickTimer.current));
+
+            enableRightClickZoomOut(map);
+            geolocate.on("geolocate", ({ coords }) => placePin(coords.longitude, coords.latitude));
+            mapRef.current = map;
         } catch (failure) {
             setError(failure.message);
         }
-        return () => map?.remove();
+        return () => {
+            clearTimeout(clickTimer.current);
+            markerRef.current?.remove();
+            markerRef.current = null;
+            map?.remove();
+        };
     }, []);
 
+    useEffect(() => {
+        if (!mapRef.current) return;
+        if (!pin) {
+            markerRef.current?.remove();
+            markerRef.current = null;
+            return;
+        }
+
+        if (markerRef.current) {
+            markerRef.current.setLngLat(pin.coordinates);
+            return;
+        }
+
+        const element = document.createElement("div");
+        element.className = "location-select-target";
+        element.textContent = "📍";
+        markerRef.current = new mapboxgl.Marker({ element, anchor: "bottom" })
+            .setLngLat(pin.coordinates)
+            .addTo(mapRef.current);
+    }, [pin]);
+
     function changeCountry(next) {
-        setManual(false);
+        updatePin(null);
         setCountry(next);
         setCity("");
 
@@ -127,12 +197,11 @@ export default function ProfileLocation({
     }
 
     function changeCity(next) {
+        const nextPin = pinForCity(next);
         setCity(next);
-        const center = options[next];
-        if (Array.isArray(center)) {
-            setManual(false);
-            mapRef.current?.flyTo({ center, zoom: 10, duration: 700 });
-            setCoordinates(center);
+        updatePin(nextPin);
+        if (nextPin) {
+            mapRef.current?.flyTo({ center: nextPin.coordinates, zoom: 10, duration: 700 });
         }
     }
 
@@ -144,13 +213,15 @@ export default function ProfileLocation({
                 <LocationField key={country} name="city" label="Город" placeholder="Выберите или введите город"
                     value={city} options={Object.keys(options)} limit={15} onSelect={changeCity} allowCustom />
             </div>
-            <p>Можете выбрать точку, где вас отображать на {onboarding ? "карте участников" : <a href={peopleUrl}>карте участников</a>}.</p>
+            <p>
+                Кликните по карте, чтобы поставить маркер в нужном вам месте.
+                {!onboarding && <> <a href={peopleUrl}>Карта участников</a></>}
+            </p>
             <div className="location-select">
                 <div ref={container} className="location-select-map" />
-                <div className="location-select-target">📍</div>
                 {error && <div role="alert">Не удалось загрузить карту: {error}</div>}
-                <input type="hidden" name="latitude" disabled={onboarding && !manual} value={coordinates[1]} />
-                <input type="hidden" name="longitude" disabled={onboarding && !manual} value={coordinates[0]} />
+                <input type="hidden" name="latitude" disabled={!pin?.manual} value={pin?.coordinates[1] ?? ""} />
+                <input type="hidden" name="longitude" disabled={!pin?.manual} value={pin?.coordinates[0] ?? ""} />
             </div>
         </>
     );

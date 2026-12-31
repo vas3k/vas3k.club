@@ -160,7 +160,8 @@ class TestIntroEditing(TestCase):
         response = self.client.post(reverse("intro"), data)
         self.assertIn("intro", response.context["form"].errors)
         self.assertContains(response, data["intro"])
-        self.assertContains(response, '&quot;defaultLatitude&quot;: 52.49')
+        self.assertContains(response, '&quot;manual&quot;: true')
+        self.assertContains(response, '&quot;coordinates&quot;: [13.32, 52.49]')
         self.assertIsNone(Post.get_user_intro(user))
         enqueue.assert_not_called()
 
@@ -181,7 +182,7 @@ class TestProfileEditing(TestCase):
         url = f"/user/{user.slug}/edit/profile/"
         response = self.client.get(url)
         self.assertIn("Берлин", response.context["cities"]["Германия"])
-        self.assertContains(response, '&quot;defaultLatitude&quot;: 52.49')
+        self.assertContains(response, '&quot;coordinates&quot;: [13.32, 52.49]')
 
         data = {
             "country": user.country, "city": user.city, "bio": "Updated",
@@ -198,6 +199,45 @@ class TestProfileEditing(TestCase):
         Geo.update_for_user(user, fuzzy=True)
         user.refresh_from_db()
         self.assertEqual(user.geo, {"latitude": 52.49, "longitude": 13.5, "precise": True})
+
+    def test_profile_preserves_precise_pin_until_city_or_country_changes(self):
+        point = {"latitude": 52.4900001, "longitude": 13.3200009, "precise": True}
+        user = _create_user("saved_pin", country="Германия", city="Берлин", geo=point)
+        _login(self.client, user)
+        url = reverse("edit_profile", args=[user.slug])
+        data = {
+            "country": user.country, "city": user.city, "bio": "Updated",
+            "company": "Club", "position": "Editor", "profile_publicity_level": user.profile_publicity_level,
+        }
+        response = self.client.post(url, data)
+        self.assertContains(response, "&quot;manual&quot;: false")
+        user.refresh_from_db()
+        self.assertEqual(user.geo, point)
+        self.assertEqual(user.bio, "Updated")
+
+        self.client.post(url, {**data, "city": "Мюнхен"})
+        user.refresh_from_db()
+        city = Geo.objects.get(country="Германия", city="Мюнхен")
+        self.assertEqual(user.geo, {"latitude": city.latitude, "longitude": city.longitude})
+
+        self.client.post(url, {**data, "city": "Мюнхен", "latitude": 48.14, "longitude": 11.58})
+        user.refresh_from_db()
+        self.assertTrue(user.geo["precise"])
+        self.client.post(url, {**data, "city": "Мюнхен", "country": "Австрия"})
+        user.refresh_from_db()
+        self.assertIsNone(user.geo)
+
+    def test_custom_city_clears_precise_pin(self):
+        user = _create_user("custom_city", country="Германия", city="Берлин",
+                            geo={"latitude": 52.49, "longitude": 13.32, "precise": True})
+        _login(self.client, user)
+        self.client.post(reverse("edit_profile", args=[user.slug]), {
+            "country": user.country, "city": "Своя деревня", "bio": "Updated",
+            "company": "Club", "position": "Editor", "profile_publicity_level": user.profile_publicity_level,
+        })
+        user.refresh_from_db()
+        self.assertEqual(user.city, "Своя деревня")
+        self.assertIsNone(user.geo)
 
     def test_profile_and_intro_visibility_change_only_after_valid_submission(self):
         user = _create_user("profile_editor", profile_publicity_level=User.PUBLICITY_LEVEL_PRIVATE)

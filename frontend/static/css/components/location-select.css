@@ -9,11 +9,7 @@
     }
 
     .location-select-target {
-        position: absolute;
         pointer-events: none;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -95%);
         font-size: 40px;
         line-height: 1em;
         width: 40px;

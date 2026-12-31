@@ -37,9 +37,24 @@ def profile_location(form, onboarding=False):
 
         cache.set(cache_key, cities, timeout=24 * 60 * 60)
 
+    user = form.instance
+    geo = user.geo or {}
+    default_pin = None
+
+    if geo.get("longitude") is not None and geo.get("latitude") is not None:
+        default_pin = {
+            "country": user.country,
+            "city": user.city,
+            "coordinates": [geo["longitude"], geo["latitude"]],
+            "manual": bool(
+                form.errors and all(form.cleaned_data.get(key) is not None for key in ("latitude", "longitude"))
+            ),
+        }
+
     return {
         "form": form,
         "cities": cities,
         "country_flags": COUNTRY_FLAGS,
         "onboarding": onboarding,
+        "default_pin": default_pin,
     }
