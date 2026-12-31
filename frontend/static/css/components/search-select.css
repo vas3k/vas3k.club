@@ -148,15 +148,17 @@
         top: 100%;
         left: 0;
         right: 0;
-        margin-top: 6px;
-        max-height: 336px;
+        margin-top: 8px;
+        padding: 5px;
+        scroll-padding: 5px;
+        max-height: min(336px, 45dvh);
         overflow-y: auto;
         overscroll-behavior: contain;
         border: 1px solid var(--input-border-color);
         border-radius: 12px;
-        background: var(--input-bg-color);
-        color: var(--input-color);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, .15);
+        background: var(--block-bg-color);
+        color: var(--text-color);
+        box-shadow: 0 12px 36px rgb(0 0 0 / 20%), 0 2px 6px rgb(0 0 0 / 8%);
     }
 
         .search-select-option {
@@ -166,12 +168,14 @@
             gap: 12px;
             box-sizing: border-box;
             min-height: 44px;
-            padding: 8px 36px 8px 12px;
+            padding: 9px 36px 9px 12px;
+            border-radius: 7px;
             cursor: pointer;
         }
 
             .search-select-option[data-focus] {
-                background: var(--input-selection-color);
+                background: var(--brighter-text-color);
+                color: var(--block-bg-color);
             }
 
             .search-select-option[data-disabled] {
@@ -187,7 +191,7 @@
 
             .search-select-option small {
                 display: block;
-                opacity: .65;
+                opacity: .78;
             }
 
             .search-select-check {
@@ -201,19 +205,19 @@
                 visibility: visible;
             }
 
-    .search-select-empty, .search-select-hint {
-        padding: 12px 10px;
-        font-size: 14px;
-    }
+        .search-select-options:empty {
+            display: none;
+        }
 
-    .search-select-hint {
-        opacity: .75;
-    }
+        .search-select-hint {
+            padding: 10px 12px;
+            font-size: 14px;
+        }
 
-    .search-select-options-empty,
-    .search-select:not(:focus-within) .search-select-hint:not([role="alert"]) {
-        display: none;
-    }
+        .search-select-hint:not([role="alert"]) {
+            font-weight: normal;
+            color: color-mix(in srgb, currentColor 72%, transparent);
+        }
 
     @keyframes search-select-spin {
         to {

@@ -2,9 +2,8 @@ from django import forms
 from django.forms import ModelForm
 
 from common.data.countries import COUNTRIES
-from posts.models.post import Post
-from users.models.user import User
 from common.forms import ImageUploadField
+from users.models.user import User
 
 
 class ProfileEditForm(ModelForm):
@@ -24,17 +23,8 @@ class ProfileEditForm(ModelForm):
         choices=COUNTRIES,
         required=True
     )
-    latitude = forms.FloatField(
-        label="Широта",
-        required=True,
-    )
-    longitude = forms.FloatField(
-        label="Долгота",
-        required=True,
-    )
-    geo = forms.JSONField(
-        required=False
-    )
+    latitude = forms.FloatField(label="Широта", min_value=-90, max_value=90)
+    longitude = forms.FloatField(label="Долгота", min_value=-180, max_value=180)
     bio = forms.CharField(
         label="Ссылочки на себя и всякое такое",
         required=True,
@@ -56,7 +46,6 @@ class ProfileEditForm(ModelForm):
         choices=User.PUBLICITY_LEVELS,
         initial=User.PUBLICITY_LEVEL_NORMAL,
         widget=forms.RadioSelect(),
-        required=False,
     )
     referer = forms.CharField(
         label="Кто рассказал вам про Клуб?",
@@ -73,7 +62,6 @@ class ProfileEditForm(ModelForm):
             "city",
             "country",
             "bio",
-            "geo",
             "profile_publicity_level",
             "referer",
         ]
@@ -83,29 +71,15 @@ class ProfileEditForm(ModelForm):
         latitude = cleaned_data.get("latitude")
         longitude = cleaned_data.get("longitude")
 
-        if latitude and longitude:
-            cleaned_data["geo"] = {
-                "latitude": latitude,
-                "longitude": longitude,
-                "precise": True,
-            }
-        else:
-            cleaned_data["geo"] = None
+        geo = self.instance.geo or {}
+
+        if latitude is None or longitude is None:
+            return cleaned_data
+
+        if (latitude, longitude) != (geo.get("latitude", 0), geo.get("longitude", 0)):
+            self.instance.geo = {"latitude": latitude, "longitude": longitude, "precise": True}
 
         return cleaned_data
-
-    def clean_profile_publicity_level(self):
-        new_value = self.cleaned_data["profile_publicity_level"]
-        old_value = self.instance.profile_publicity_level
-
-        # update intro post visibility settings
-        if new_value != old_value:
-            if new_value == User.PUBLICITY_LEVEL_PUBLIC:
-                Post.objects.filter(author=self.instance, type=Post.TYPE_INTRO).update(is_public=True)
-            else:
-                Post.objects.filter(author=self.instance, type=Post.TYPE_INTRO).update(is_public=False)
-
-        return new_value
 
 
 class NotificationsEditForm(ModelForm):

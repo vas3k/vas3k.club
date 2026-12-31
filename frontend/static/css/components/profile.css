@@ -597,5 +597,191 @@
     margin: 10px 0 40px;
 }
 
-.user-avatar-input { display: inline-block; }
-    .user-avatar-input .avatar { min-width: 200px; min-height: 200px; }
+.profile-editor {
+    font-size: 18px;
+}
+
+    .profile-editor-owner {
+        align-items: center;
+        overflow-wrap: anywhere;
+    }
+
+        .profile-editor-owner a {
+            color: inherit;
+        }
+
+        .profile-editor-owner .profile-card-info {
+            padding-top: 0;
+        }
+
+        .profile-editor-email {
+            width: fit-content;
+            padding: 10px 14px;
+            border-radius: 8px;
+            background: color-mix(in srgb, currentColor 10%, transparent);
+            font-size: 90%;
+        }
+
+        .profile-editor-photo {
+            position: relative;
+            width: min(100%, 200px);
+            margin: auto;
+            border-radius: 50%;
+        }
+
+            .profile-editor-photo input {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                opacity: 0;
+                cursor: pointer;
+                border-radius: 50%;
+            }
+
+            .user-avatar-input .fa-upload {
+                position: absolute;
+                inset: 0;
+                display: grid;
+                place-items: center;
+                border-radius: 50%;
+                background: rgb(0 0 0 / 55%);
+                color: white;
+                font-size: 40px;
+                opacity: 0;
+                transition: opacity 0.15s;
+            }
+
+                .profile-editor-photo:is(:hover, :focus-within) .fa-upload {
+                    opacity: 1;
+                }
+
+        @media only screen and (max-width: 570px) {
+            .profile-editor-photo {
+                width: 150px;
+                margin-bottom: 16px;
+            }
+
+            .profile-editor-owner .profile-card-info {
+                text-align: center;
+            }
+
+            .profile-editor-email {
+                margin: auto;
+            }
+        }
+
+    .profile-editor h2 {
+        margin: 40px 0 20px;
+        font-size: 135%;
+    }
+
+    .profile-editor-pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+        gap: 18px;
+    }
+
+    .profile-editor .block > label {
+        display: block;
+        margin-top: 24px;
+    }
+
+    .profile-editor label {
+        font-weight: 500;
+    }
+
+    .profile-editor .button-big {
+        width: min(100%, 400px);
+        padding: 22px;
+    }
+
+    .profile-editor :is(input[type=text], textarea) {
+        display: block;
+        width: 100%;
+        margin-top: 8px;
+        border-radius: 8px;
+        font-size: 17px;
+        font-weight: normal;
+    }
+
+        .profile-editor input:is([name=company], [name=position]) {
+            font-size: 18.7px;
+            padding: 9px 16px;
+        }
+
+        .profile-editor textarea {
+            height: 145px;
+        }
+
+    .profile-editor small {
+        display: block;
+        margin-top: 6px;
+        opacity: 0.75;
+    }
+
+    .profile-editor .errorlist {
+        color: #e43b47;
+        padding: 0;
+        list-style: none;
+    }
+
+    .profile-editor .location-field {
+        font-size: 19px;
+    }
+
+        .location-field .search-select-control {
+            margin-top: 8px;
+            padding: 4px 12px;
+            border-radius: 8px;
+        }
+
+            .profile-editor .location-field input[type=text] {
+                flex: 1;
+                min-width: 0;
+                margin: 0;
+                padding: 8px 0;
+                font-size: inherit;
+                background: transparent;
+                box-shadow: none;
+                border: none;
+                outline: none;
+            }
+
+            .location-field .search-select-control button {
+                padding: 8px;
+                font-size: 14px;
+            }
+
+    @media (max-width: 620px) {
+        .profile-editor .profile-location {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .profile-editor .form-warning {
+        padding: 16px 20px;
+        border-radius: 8px;
+        font-size: 100%;
+        text-align: left;
+    }
+
+    .profile-editor .big-radio {
+        gap: 12px;
+        padding: 0;
+    }
+
+        .profile-editor .big-radio-item {
+            min-height: 0;
+        }
+
+        .profile-editor .big-radio-label i {
+            font-size: 32px;
+            padding-top: 10px;
+        }
+
+        .profile-editor-photo:focus-within,
+        .profile-editor input:focus-visible + .big-radio-label {
+            outline: 2px solid currentColor;
+            outline-offset: 3px;
+        }

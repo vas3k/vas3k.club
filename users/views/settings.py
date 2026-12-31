@@ -14,9 +14,12 @@ from authn.cache import clear_auth_token_cache
 from authn.decorators.auth import require_auth
 from authn.models.openid import OAuth2App, OAuth2AuthorizationCode, OAuth2Token
 from authn.models.session import Session
+from common.data.countries import COUNTRY_FLAGS
 from common.request import browser_from_useragent
 from gdpr.archive import generate_data_archive
 from gdpr.models import DataRequests
+from map.models import Geo
+from posts.models.post import Post
 from search.models import SearchIndex
 from users.forms.profile import ProfileEditForm, NotificationsEditForm
 from users.models.user import User
@@ -47,14 +50,32 @@ def edit_profile(request, user_slug):
     if request.method == "POST":
         form = ProfileEditForm(request.POST, request.FILES, instance=user)
         if form.is_valid():
-            user = form.save(commit=False)
-            user.save()
+            with transaction.atomic():
+                user = form.save()
+
+                if "profile_publicity_level" in form.changed_data:
+                    Post.objects.filter(author=user, type=Post.TYPE_INTRO).update(
+                        is_public=user.profile_publicity_level == User.PUBLICITY_LEVEL_PUBLIC,
+                    )
 
             SearchIndex.update_user_index(user)
     else:
         form = ProfileEditForm(instance=user)
 
-    return render(request, "users/edit/profile.html", {"form": form, "user": user})
+    cities = {}
+    locations = Geo.objects.exclude(city="").order_by(
+        "country", "city", "-population", "id",
+    ).distinct("country", "city").values_list("country", "city", "longitude", "latitude")
+
+    for country, city, longitude, latitude in locations:
+        cities.setdefault(country, {})[city] = (longitude, latitude)
+
+    return render(request, "users/edit/profile.html", {
+        "form": form,
+        "user": user,
+        "cities": cities,
+        "country_flags": COUNTRY_FLAGS,
+    })
 
 
 @require_auth

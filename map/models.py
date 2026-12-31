@@ -44,7 +44,7 @@ class Geo(models.Model):
 
     @classmethod
     def update_for_user(cls, user, fuzzy=False):
-        if not user.country or not user.city:
+        if not user.country or not user.city or (user.geo and user.geo.get("precise")):
             return
 
         geo = Geo.objects.filter(

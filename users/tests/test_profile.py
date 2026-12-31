@@ -4,6 +4,7 @@ from django.test import TestCase, Client
 
 from authn.models.session import Session
 from comments.models import Comment
+from map.models import Geo
 from posts.models.post import Post
 from rooms.models import Room, RoomSubscription
 from users.models.notes import UserNote
@@ -49,6 +50,59 @@ def _create_comment(post, author, **kwargs):
 def _login(client, user):
     session = Session.create_for_user(user)
     client.cookies["token"] = session.token
+
+
+class TestProfileEditing(TestCase):
+    def test_approximate_location_only_becomes_precise_after_moving_the_pin(self):
+        point = {"latitude": 52.49, "longitude": 13.32}
+        user = _create_user("manual_location", country="Германия", city="Берлин", geo=point)
+        _login(self.client, user)
+        url = f"/user/{user.slug}/edit/profile/"
+        response = self.client.get(url)
+        self.assertIn("Берлин", response.context["cities"]["Германия"])
+        self.assertContains(response, '&quot;defaultLatitude&quot;: 52.49')
+
+        data = {
+            "country": user.country, "city": user.city, "bio": "Updated",
+            "company": "Club", "position": "Editor", "profile_publicity_level": user.profile_publicity_level,
+            **point,
+        }
+        self.client.post(url, data)
+        user.refresh_from_db()
+        self.assertEqual(user.bio, "Updated")
+        self.assertEqual(user.geo, point)
+
+        self.client.post(url, {**data, "longitude": 13.5})
+        user.refresh_from_db()
+        Geo.update_for_user(user, fuzzy=True)
+        user.refresh_from_db()
+        self.assertEqual(user.geo, {"latitude": 52.49, "longitude": 13.5, "precise": True})
+
+    def test_profile_and_intro_visibility_change_only_after_valid_submission(self):
+        user = _create_user("profile_editor", profile_publicity_level=User.PUBLICITY_LEVEL_PRIVATE)
+        intro = _create_post("profile_editor_intro", user, type=Post.TYPE_INTRO, is_public=False)
+        _login(self.client, user)
+        url = f"/user/{user.slug}/edit/profile/"
+        data = {
+            "company": "Club", "position": "Editor", "country": "Германия", "city": "Берлин",
+            "latitude": "52.5", "longitude": "13.4", "profile_publicity_level": User.PUBLICITY_LEVEL_PUBLIC,
+        }
+
+        response = self.client.post(url, data)
+        self.assertIn("bio", response.context["form"].errors)
+        user.refresh_from_db()
+        self.assertEqual(user.profile_publicity_level, User.PUBLICITY_LEVEL_PRIVATE)
+        self.assertIsNone(user.geo)
+        intro.refresh_from_db()
+        self.assertFalse(intro.is_public)
+
+        response = self.client.post(url, {**data, "bio": "Hello"})
+        self.assertContains(response, "Изменения сохранены")
+        user.refresh_from_db()
+        intro.refresh_from_db()
+        self.assertEqual(user.bio, "Hello")
+        self.assertEqual(user.profile_publicity_level, User.PUBLICITY_LEVEL_PUBLIC)
+        self.assertTrue(intro.is_public)
 
 
 class TestProfilePostsTotal(TestCase):

@@ -54,18 +54,16 @@ export default function TagSelect({ id, initialValue = "", searchUrl }) {
             id={`id_${id}`}
             name={id}
             label="Коллекционный тег"
-            placeholder="Найти тег или ввести 🎉 Новый тег"
+            placeholder="Найти или создать тег"
             selected={selected}
             onChange={setSelected}
             items={options}
             query={query}
             onQueryChange={setQuery}
-            hint={
-                text && !valid
-                    ? "Для нового тега: emoji, пробел и название. Не больше 32 символов."
-                    : text.length < 3
-                      ? "Введите минимум 3 символа для поиска"
-                      : ""
+            emptyMessage={
+                text.length >= 3 && results.query === query
+                    ? "Тег не найден. Чтобы создать новый, введите эмодзи, пробел и название. До 32 символов."
+                    : ""
             }
             error={error}
             loading={loading}

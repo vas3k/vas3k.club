@@ -23,3 +23,7 @@ Session settings show the latest unrevoked token per OAuth client from the past 
 ## Privacy and verification
 
 Scope private notes to the writer. Check serializer fields, rendered props, search, notifications and logs before exposing data. For new stored personal data review `generate_data_archive` in `gdpr/archive.py` and `delete_user_data` in `gdpr/forget.py`. Verify both allowed and denied callers, especially token requests without a session.
+
+## Profile settings
+
+Use one form for profile fields and visibility. Save the profile and synchronize intro visibility in the same transaction after validation. An invalid submission must leave both unchanged. Country and city inputs use prefix search. Countries must match the fixed country list, with flags used only for display. The city selector uses the club map directory for the selected country. Preserve existing city names and allow manual entry for missing cities. Only explicit country or city changes reposition the map. Read stored coordinates in the editor. The public map randomizes approximate locations, so never save its display offset as a user-selected point. Keep precise coordinates when refreshing the map directory.

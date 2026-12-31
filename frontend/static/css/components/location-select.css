@@ -1,20 +1,16 @@
-
 .location-select {
     position: relative;
-    margin: 0 auto;
-    max-width: 550px;
 }
 
-    .location-select .mapboxgl-map,
     .location-select .location-select-map {
         position: relative;
         width: 100%;
         height: 300px;
-        max-width: 550px;
     }
 
     .location-select-target {
         position: absolute;
+        pointer-events: none;
         top: 50%;
         left: 50%;
         transform: translate(-50%, -95%);

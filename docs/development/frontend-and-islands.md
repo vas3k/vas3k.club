@@ -11,6 +11,8 @@ Django owns navigation, HTML, initial data and form submission. Use native contr
 
 ## Interaction
 
+Use the shared search-select styles for searchable dropdowns. Keep empty-result messages inside the dropdown and separate from loading and error states. For collectible tags, show the creation hint only after a completed search with no options.
+
 Derive values during render and handle actions in event handlers. Use effects for external systems. Mirror props in state only for explicitly initial values. Clean up listeners, timers, object URLs, requests, Mapbox and EasyMDE instances. Preserve existing map algorithms and hidden coordinates.
 
 Share [mention autocomplete](search-and-derived-data.md#people-search) through `frontend/src/lib/mentions.js` for post composition and both reply inputs. Keep it off Godmode fields. On desktop, preview resolved mentions with CodeMirror marks. Reveal the original slug for editing and keep it in drafts, clipboard and submitted Markdown. Reuse local authors and batch missing profiles. Leave mobile inputs unchanged.
