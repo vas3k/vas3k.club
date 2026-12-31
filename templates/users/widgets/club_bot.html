@@ -1,0 +1,41 @@
+<div class="block club-bot">
+    <img class="club-bot-avatar" src="https://i.vas3k.club/09159d03d577dc178a70fdefcc33584e04e0bbf37aada4c1c812fe1bd75f240f.jpg" alt="">
+    <div class="club-bot-message">
+        <strong>Бездушная Машина</strong>
+        <p>
+            Привет! 👋 Я бот Вастрик Клуба и важная его часть.
+            Я помогаю дополнительно верифицировать профиль, а после прохождения модерации
+            буду присылать вам ответы на посты, комментарии, реплаи и дайджесты.
+        </p>
+        <p>
+            Через меня можно отвечать на комментарии прямо из чата, не открывая сайт.
+            А ещё через меня можно искать посты, юзеров и задавать мне всякие вопросы про Клуб!
+        </p>
+        <p>
+            Давай знакомиться :3
+        </p>
+    </div>
+    <div class="club-bot-actions">
+        {% if account.telegram_id %}
+            <strong>✅ Телеграм подключён{% if account.telegram_data.username %} · @{{ account.telegram_data.username }}{% endif %}</strong>
+        {% endif %}
+        {% if onboarding or owner.id == account.id %}
+            {% if not account.telegram_id or not onboarding %}
+                <a href="{{ bot_url }}?start={{ account.secret_hash }}" target="_blank" rel="noreferrer" class="button button-blue">
+                    <i class="fab fa-telegram" aria-hidden="true"></i>
+                    {% if account.telegram_id %}Переподключить бота{% else %}Подключить бота{% endif %}
+                </a>
+            {% endif %}
+            {% if onboarding %}
+                <small>{% if not account.telegram_id %}В Телеграме нажмите «Запустить» и вернитесь к анкете. {% endif %}Бот заработает после модерации.</small>
+            {% else %}
+                <details>
+                    <summary>Не получается подключить?</summary>
+                    Откройте <a href="{{ bot_url }}" target="_blank" rel="noreferrer">чат с ботом</a> и отправьте ему команду
+                    <code>/auth {{ account.secret_hash }}</code>
+                    Никому не показывайте этот код.
+                </details>
+            {% endif %}
+        {% endif %}
+    </div>
+</div>

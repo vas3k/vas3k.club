@@ -1,0 +1,57 @@
+<div class="club-channels">
+    {% if settings.TELEGRAM_CLUB_CHANNEL_URL %}
+        <a href="{{ settings.TELEGRAM_CLUB_CHANNEL_URL }}" rel="noreferrer" target="_blank">
+            <img src="https://i.vas3k.club/1ef8c7b8404af4c0d2d9fc71bacb3e25c2e5d2f944ced3263cbe155f55ca8b7f.jpg" alt="" loading="lazy">
+            <strong>Телеграм-канал</strong>
+            <span>Лучшие посты и анонсы от модераторов Клуба</span>
+        </a>
+    {% endif %}
+    <a href="{% url 'redirect_to_room_chat' 'bar' %}" rel="noreferrer" target="_blank">
+        <img src="https://i.vas3k.club/b8c8cc57c58470a1ea7633b53e5f8014a7d9ad638169c440a3cfc6ff6a89da59.jpg" alt="" loading="lazy">
+        <strong>Вастрик Бар</strong>
+        <span>Главная флудилка Клуба, заходите когда весело</span>
+    </a>
+    <a href="{% url 'redirect_to_room_chat' 'best_comments' %}" rel="noreferrer" target="_blank">
+        <img src="https://i.vas3k.club/13bae2e314ac2f359c403b65f0f377756422b30727b1b83c9a1656415e04a824.jpg" alt="" loading="lazy">
+        <strong>Лучшие комментарии</strong>
+        <span>Самая мякотка из обсуждений в Клубе</span>
+    </a>
+</div>
+
+<div class="club-socials">
+    <a href="https://www.instagram.com/vas3k_club" rel="noreferrer" target="_blank">
+        <img src="https://i.vas3k.club/2a3f496215bc2cb6d2a22986b25abcf7ef5534e7439322c085a31059e754c31b.jpg" alt="" loading="lazy">
+        Инстаграм
+    </a>
+    <a href="https://x.com/vas3k_club" rel="noreferrer" target="_blank">
+        <img src="https://i.vas3k.club/9d12a3d9dd99fecbc9eb7b76174ed7bcc0328989103c80439aaeb725b3c68ee7.jpg" alt="" loading="lazy">
+        Твиттер-фид
+    </a>
+    <a href="https://www.youtube.com/@vas3k_club" rel="noreferrer" target="_blank">
+        <img src="https://i.vas3k.club/bcf90156a2a7b27eb73ab0b2aa8708bc9bad67b53840a9252eaf5242b5cb249c.jpg" alt="" loading="lazy">
+        Ютюб Клуба
+    </a>
+    <a href="https://bsky.app/profile/vas3k-club.bsky.social" rel="noreferrer" target="_blank">
+        <img src="https://i.vas3k.club/ea7172ad92cac98523fbfb68c068f42fdad403f52cb68e2042e531b515fc1b5f.jpg" alt="" loading="lazy">
+        Bluesky
+    </a>
+    <a href="https://www.threads.com/@vas3k_club" rel="noreferrer" target="_blank">
+        <img src="https://i.vas3k.club/8d355c41f322ecc4318cf8734c3c04a2183fb05ce74c70f88bf2483794ea3f0c.jpg" alt="" loading="lazy">
+        Threads
+    </a>
+    <a href="https://mastodon.social/@vas3k_club" rel="noreferrer" target="_blank">
+        <img src="https://i.vas3k.club/3d437c44ea183496d91b5df3201aad0ac64f708e1e5230727435dc962b8dddce.jpg" alt="" loading="lazy">
+        Mastodon
+    </a>
+</div>
+
+{% if profile_slug %}
+    <div class="club-feeds">
+        <a href="{% url 'network' %}" target="_blank"><i class="fas fa-comments"></i> Сеть Чатов</a>
+        <a href="{% url 'edit_bot' profile_slug %}" target="_blank"><i class="fas fa-robot"></i> Подключить бота</a>
+        {% if settings.TELEGRAM_ONLINE_CHANNEL_URL %}
+            <a href="{{ settings.TELEGRAM_ONLINE_CHANNEL_URL }}" rel="noreferrer" target="_blank"><i class="fas fa-bolt"></i> Онлайн</a>
+        {% endif %}
+        <a href="{% url 'rss' %}"><i class="fas fa-rss"></i> RSS</a>
+    </div>
+{% endif %}

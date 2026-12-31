@@ -629,7 +629,11 @@
             border-radius: 50%;
         }
 
-            .profile-editor-photo input {
+            .profile-editor-photo input[type=file] {
+                max-width: 100%;
+            }
+
+            .profile-editor-photo:has(.user-avatar-input) input[type=file] {
                 position: absolute;
                 inset: 0;
                 width: 100%;
@@ -696,7 +700,7 @@
         padding: 22px;
     }
 
-    .profile-editor :is(input[type=text], textarea) {
+    .profile-editor :is(input[type=text], input[type=email], select, textarea) {
         display: block;
         width: 100%;
         margin-top: 8px;
@@ -724,6 +728,10 @@
         color: #e43b47;
         padding: 0;
         list-style: none;
+    }
+
+    .profile-location > label {
+        min-width: 0;
     }
 
     .profile-editor .location-field {

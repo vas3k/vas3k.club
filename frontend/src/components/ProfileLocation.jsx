@@ -5,13 +5,14 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import "../../static/css/components/location-select.css";
 import "../../static/css/components/search-select.css";
 
-function LocationField({ name, label, placeholder, value, options, icons = {}, allowCustom = false, onSelect }) {
+function LocationField({ name, label, placeholder, value, options, icons = {}, limit, allowCustom = false, onSelect }) {
     const [query, setQuery] = useState(null);
     const text = query ?? value;
     const typed = query?.trim() || "";
     const prefix = typed.toLowerCase();
-    const matches = options.filter(option => option.toLowerCase().startsWith(prefix));
-    const exact = matches.find(option => option.toLowerCase() === prefix);
+    const matches = prefix ? options.filter(option => option.toLowerCase().startsWith(prefix)) : options;
+    const exact = prefix && matches.find(option => option.toLowerCase() === prefix);
+    const visible = limit ? matches.slice(0, limit) : matches;
     const icon = Object.hasOwn(icons, text) && icons[text];
 
     function select(next) {
@@ -46,7 +47,7 @@ function LocationField({ name, label, placeholder, value, options, icons = {}, a
                     <ComboboxButton aria-label={placeholder}><i className="fas fa-chevron-down" /></ComboboxButton>
                 </div>
                 <ComboboxOptions className="search-select-options" modal={false}>
-                    {matches.map(option => (
+                    {visible.map(option => (
                         <ComboboxOption className="search-select-option" key={option} value={option}>
                             {icons[option] && <span aria-hidden="true">{icons[option]}</span>}
                             <span className="search-select-option-text">{option}</span>
@@ -69,6 +70,7 @@ function LocationField({ name, label, placeholder, value, options, icons = {}, a
 
 export default function ProfileLocation({
     countryFlags, cities, initialCountry, initialCity, defaultLatitude = 0, defaultLongitude = 0, peopleUrl,
+    onboarding = false, precise = false,
 }) {
     const countries = Object.keys(countryFlags);
     const [country, setCountry] = useState(initialCountry || "");
@@ -76,10 +78,11 @@ export default function ProfileLocation({
     const options = cities[country] || {};
     const mapRef = useRef(null);
     const container = useRef(null);
-    const [coordinates, setCoordinates] = useState([
-        Number(defaultLongitude),
-        Number(defaultLatitude),
-    ]);
+    const [coordinates, setCoordinates] = useState(() => {
+        if (onboarding && !precise && Array.isArray(options[city])) return options[city];
+        return [Number(defaultLongitude), Number(defaultLatitude)];
+    });
+    const [manual, setManual] = useState(precise);
     const [error, setError] = useState("");
 
     useEffect(() => {
@@ -90,13 +93,16 @@ export default function ProfileLocation({
                 accessToken: "pk.eyJ1IjoidmFzM2siLCJhIjoiY2thZ254NXVwMDhkbjJ5dDk5eGh5Y21wbyJ9.wYXG58PrErQfRHTflvdSfA",
                 style: "mapbox://styles/mapbox/outdoors-v12",
                 center: coordinates,
-                zoom: defaultLatitude || defaultLongitude ? 8 : 1,
+                zoom: coordinates[0] || coordinates[1] ? 8 : 1,
                 maxZoom: 14,
                 attributionControl: false,
                 scrollZoom: false,
             });
             map.addControl(new mapboxgl.NavigationControl(), "top-right");
-            map.addControl(new mapboxgl.GeolocateControl(), "top-right");
+            const geolocate = new mapboxgl.GeolocateControl();
+            map.addControl(geolocate, "top-right");
+            geolocate.on("geolocate", () => setManual(true));
+            map.on("dragend", () => setManual(true));
             mapRef.current = map;
             map.on("moveend", () => {
                 const { lng, lat } = map.getCenter().wrap();
@@ -109,6 +115,7 @@ export default function ProfileLocation({
     }, []);
 
     function changeCountry(next) {
+        setManual(false);
         setCountry(next);
         setCity("");
 
@@ -123,6 +130,7 @@ export default function ProfileLocation({
         setCity(next);
         const center = options[next];
         if (Array.isArray(center)) {
+            setManual(false);
             mapRef.current?.flyTo({ center, zoom: 10, duration: 700 });
             setCoordinates(center);
         }
@@ -134,15 +142,15 @@ export default function ProfileLocation({
                 <LocationField name="country" label="Страна" placeholder="Выберите страну"
                     value={country} options={countries} icons={countryFlags} onSelect={changeCountry} />
                 <LocationField key={country} name="city" label="Город" placeholder="Выберите или введите город"
-                    value={city} options={Object.keys(options)} onSelect={changeCity} allowCustom />
+                    value={city} options={Object.keys(options)} limit={15} onSelect={changeCity} allowCustom />
             </div>
-            <p>Можете выбрать точку, где вас отображать на <a href={peopleUrl}>карте участников</a>.</p>
+            <p>Можете выбрать точку, где вас отображать на {onboarding ? "карте участников" : <a href={peopleUrl}>карте участников</a>}.</p>
             <div className="location-select">
                 <div ref={container} className="location-select-map" />
                 <div className="location-select-target">📍</div>
                 {error && <div role="alert">Не удалось загрузить карту: {error}</div>}
-                <input type="hidden" name="latitude" value={coordinates[1]} />
-                <input type="hidden" name="longitude" value={coordinates[0]} />
+                <input type="hidden" name="latitude" disabled={onboarding && !manual} value={coordinates[1]} />
+                <input type="hidden" name="longitude" disabled={onboarding && !manual} value={coordinates[0]} />
             </div>
         </>
     );

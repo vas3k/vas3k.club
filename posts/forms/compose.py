@@ -127,8 +127,8 @@ class IntroForm(forms.ModelForm):
         min_length=600,
         widget=forms.Textarea(
             attrs={
-                "minlength": 600,
-                "maxlength": 500000,
+                "data-counter": "",
+                "data-validate-length": "",
                 "class": "markdown-editor-full",
             }
         ),
@@ -501,6 +501,8 @@ class PostEventForm(CoauthoredPostForm):
 
 
 class PostProjectForm(CoauthoredPostForm):
+    MIN_TEXT_LENGTH = 1500
+
     title = forms.CharField(
         label="Название проекта",
         required=True,
@@ -535,6 +537,8 @@ class PostProjectForm(CoauthoredPostForm):
             attrs={
                 "maxlength": 500000,
                 "class": "markdown-editor-full",
+                "data-counter": MIN_TEXT_LENGTH,
+                "data-counter-label": "Для публикации ",
                 "placeholder": "Расскажите подробности о вашем проекте!"
                                "\n- В чем его суть и как он помогает людям?"
                                "\n- Как появилась идея?"
@@ -558,7 +562,7 @@ class PostProjectForm(CoauthoredPostForm):
         text = self.cleaned_data["text"]
 
         if self.data.get("action") == "publish" or not self.instance.is_draft:
-            MinLengthValidator(1500)(text)
+            MinLengthValidator(self.MIN_TEXT_LENGTH)(text)
 
         return text
 

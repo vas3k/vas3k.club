@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% load react %}
+{% load users %}
 
 {% block title %}Редактирование профиля — {{ block.super }}{% endblock %}
 
@@ -20,10 +20,7 @@
             {% endif %}
 
             <div class="block profile-card profile-editor-owner">
-                <div class="profile-editor-photo">
-                    {% react "UserAvatarInput" input_id=form.avatar.id_for_label current_avatar=user.get_avatar %}
-                    {{ form.avatar }}
-                </div>
+                {% include "users/widgets/profile_avatar.html" %}
                 <div class="profile-card-info">
                     <a class="profile-user-name" href="{% url "profile" user.slug %}">
                         <strong class="profile-user-fullname">{{ user.full_name }}</strong>
@@ -50,12 +47,7 @@
                 <small>Имя или ссылка на профиль. Если нашли Клуб сами, оставьте поле пустым.</small>
 
                 <h2 id="map-location">📍 На карте Клуба</h2>
-                {% url "people" as people_url %}
-                {% react "ProfileLocation" country_flags=country_flags cities=cities initial_country=form.country.value initial_city=form.city.value default_latitude=user.geo.latitude|default:0 default_longitude=user.geo.longitude|default:0 people_url=people_url %}
-                {{ form.country.errors }}
-                {{ form.city.errors }}
-                {{ form.latitude.errors }}
-                {{ form.longitude.errors }}
+                {% profile_location form %}
 
                 <h2 id="profile-privacy">🥷 Публичность профиля</h2>
                 <p>

@@ -25,9 +25,12 @@ export function createMarkdownEditor(element, options) {
     }
 
     editor.codemirror.setOption("singleCursorHeightPerLine", false);
+    const updateCounter = element.hasAttribute("data-counter") ? setupCounter(element, editor.codemirror) : null;
+
     // Sync once per operation, even when indenting hundreds of lines.
     editor.codemirror.on("changes", (cm) => {
         cm.save();
+        updateCounter?.();
         element.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
@@ -44,6 +47,27 @@ export function createMarkdownEditor(element, options) {
 
     previewImages(editor.codemirror);
     return editor;
+}
+
+function setupCounter(element, cm) {
+    const min = Number(element.dataset.counter || element.getAttribute("minlength"));
+    const label = element.dataset.counterLabel || "";
+    const counter = document.createElement("span");
+    cm.getWrapperElement().after(counter);
+
+    const update = () => {
+        const count = element.value.length;
+        const extra = count - min;
+        let emoji = "💩";
+        if (extra >= 500) emoji = "💎🚀👍";
+        else if (extra >= 300) emoji = "🚀";
+        else if (extra >= 100) emoji = "😎";
+        else if (extra >= 0) emoji = "🙂";
+        counter.className = extra < 0 ? "markdown-counter bad" : "markdown-counter good";
+        counter.textContent = label + emoji + " " + count + (extra < 0 ? " / " + min : "");
+    };
+    update();
+    return update;
 }
 
 function previewImages(cm) {
@@ -373,22 +397,34 @@ export function createFullMarkdownEditor(element) {
     }
 
     const error = postField?.querySelector(".form-row-errors");
+    const min = element.hasAttribute("data-validate-length") ? element.minLength : 0;
     if (error) {
+        const validate = () => {
+            if (min) {
+                const length = Array.from(element.value.trim()).length;
+                const message = length < min ? `Для интро нужно минимум ${min} символов. Сейчас ${length}.` : "";
+                element.setCustomValidity(message);
+                if (message) error.textContent = message;
+            }
+            if (element.validity.valid) error.hidden = true;
+        };
+        validate();
+        element.addEventListener("input", validate, { signal });
         element.addEventListener("invalid", (event) => {
             event.preventDefault();
             error.hidden = false;
             editor.codemirror.focus();
         }, { signal });
-        element.addEventListener("input", () => {
-            error.hidden = Boolean(element.value.trim());
-        }, { signal });
     }
 
     const detachUploads = attachUploads(element, fileInputEl, editor.codemirror);
-    const detachMentions = postField && attachMentions(element, editor.codemirror);
+    const detachMentions = postField && !postField.hasAttribute("data-no-mentions")
+        ? attachMentions(element, editor.codemirror)
+        : null;
     const cleanup = editor.cleanup.bind(editor);
     editor.cleanup = () => {
         listeners.abort();
+        if (min) element.setCustomValidity("");
         clearTimeout(restore);
         detachMentions?.();
         detachUploads();

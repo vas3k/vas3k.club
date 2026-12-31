@@ -1,8 +1,12 @@
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
+from bs4 import BeautifulSoup
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client
+from django.urls import reverse
 
-from authn.models.session import Session
+from authn.models.session import Code, Session
 from comments.models import Comment
 from map.models import Geo
 from posts.models.post import Post
@@ -50,6 +54,123 @@ def _create_comment(post, author, **kwargs):
 def _login(client, user):
     session = Session.create_for_user(user)
     client.cookies["token"] = session.token
+
+
+class TestIntroEditing(TestCase):
+    @patch("authn.views.email.async_task")
+    @patch("users.views.intro.async_task")
+    def test_intro_normalizes_email_and_allows_login(self, enqueue, send_email):
+        user = _create_user("intro_email", moderation_status=User.MODERATION_STATUS_INTRO)
+        other = _create_user("existing_email", email="Other@Example.org")
+        _login(self.client, user)
+        url = reverse("intro")
+        page = BeautifulSoup(self.client.get(url).content, "html.parser")
+        email_input = page.select_one("input[name=email]")
+        self.assertEqual(email_input["type"], "email")
+        self.assertEqual(int(email_input["maxlength"]), User._meta.get_field("email").max_length)
+        data = {
+            "slug": user.slug, "full_name": "Анна Иванова", "email": other.email.upper(),
+            "city": "Берлин", "country": "Германия", "company": "Club", "position": "Developer",
+            "bio": "Контакты", "privacy_policy_accepted": "on", "intro": "Я" * 600,
+            "email_digest_type": User.EMAIL_DIGEST_TYPE_DAILY,
+        }
+        response = self.client.post(url, data)
+        self.assertIn("email", response.context["form"].errors)
+        user.refresh_from_db()
+        self.assertNotEqual(user.email.lower(), other.email.lower())
+        enqueue.assert_not_called()
+
+        data["email"] = "  Anna+Club@Example.ORG  "
+        response = self.client.post(url, data)
+        self.assertRedirects(response, reverse("on_review"), fetch_redirect_response=False)
+        user.refresh_from_db()
+        self.assertEqual(user.email, "anna+club@example.org")
+
+        client = Client()
+        response = client.post(reverse("email_login"), {"email_or_login": data["email"]})
+        self.assertEqual(response.status_code, 200)
+        code = Code.objects.get(recipient=user.email)
+        self.assertEqual(code.user, user)
+        response = client.get(reverse("email_login_code"), {"email": user.email.upper(), "code": code.code})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Session.objects.get(token=client.cookies["token"].value).user, user)
+
+    @patch("users.views.intro.async_task")
+    @patch("common.forms.upload_image_multipart", return_value="https://example.org/avatar.jpg")
+    def test_retry_keeps_avatar_without_javascript(self, upload, enqueue):
+        user = _create_user("intro_avatar", moderation_status=User.MODERATION_STATUS_INTRO)
+        _login(self.client, user)
+        url = reverse("intro")
+        page = BeautifulSoup(self.client.get(url).content, "html.parser")
+        self.assertIsNotNone(page.select_one("select[name=country] option[value=Германия]"))
+        self.assertIsNotNone(page.select_one("input[name=city][required]"))
+        self.assertIsNotNone(page.select_one("textarea[name=intro][data-validate-length]"))
+        data = {
+            "slug": user.slug, "full_name": "Анна Иванова", "email": user.email,
+            "city": "Берлин", "country": "Германия", "company": "Club", "position": "Developer",
+            "bio": "Контакты", "privacy_policy_accepted": "on", "intro": "Я" * 599,
+            "email_digest_type": User.EMAIL_DIGEST_TYPE_DAILY,
+        }
+        response = self.client.post(url, {**data, "avatar": SimpleUploadedFile("me.jpg", b"test")})
+        self.assertIn("intro", response.context["form"].errors)
+        user.refresh_from_db()
+        self.assertFalse(user.avatar)
+        enqueue.assert_not_called()
+        retry = BeautifulSoup(response.content, "html.parser")
+        pending = retry.select_one("input[name=pending_avatar]")["value"]
+        data["intro"] += "!"
+        invalid = self.client.post(url, {**data, "pending_avatar": pending + "x"})
+        self.assertIn("avatar", invalid.context["form"].errors)
+        response = self.client.post(url, {**data, "pending_avatar": pending})
+        self.assertRedirects(response, reverse("on_review"), fetch_redirect_response=False)
+        user.refresh_from_db()
+        self.assertEqual(user.avatar, upload.return_value)
+        upload.assert_called_once()
+        enqueue.assert_called_once()
+
+    @patch("posts.views.posts.async_task")
+    def test_intro_edit_requires_600_characters(self, enqueue):
+        user = _create_user("intro_length")
+        _login(self.client, user)
+        intro = _create_post(user.slug, user, type=Post.TYPE_INTRO, text="А" * 601)
+        url = reverse("edit_post", args=[intro.slug])
+        response = self.client.post(url, {"text": "Я" * 599 + "  "})
+        self.assertIn("text", response.context["form"].errors)
+        self.assertContains(response, "data-validate-length")
+        intro.refresh_from_db()
+        self.assertEqual(intro.text, "А" * 601)
+        enqueue.assert_not_called()
+        response = self.client.post(url, {"text": "Я" * 600})
+        self.assertEqual(response.status_code, 302)
+        intro.refresh_from_db()
+        self.assertEqual(intro.text, "Я" * 600)
+
+    @patch("users.views.intro.async_task")
+    def test_retry_keeps_markdown_and_manual_location(self, enqueue):
+        user = _create_user("intro_retry", moderation_status=User.MODERATION_STATUS_REJECTED)
+        _login(self.client, user)
+        data = {
+            "slug": user.slug, "full_name": "Анна Иванова", "email": user.email,
+            "city": "Берлин", "country": "Германия", "company": "Club", "position": "Developer",
+            "latitude": "52.49", "longitude": "13.32", "bio": "Контакты",
+            "email_digest_type": User.EMAIL_DIGEST_TYPE_WEEKLY, "privacy_policy_accepted": "on",
+            "intro": "## Обо мне",
+        }
+
+        response = self.client.post(reverse("intro"), data)
+        self.assertIn("intro", response.context["form"].errors)
+        self.assertContains(response, data["intro"])
+        self.assertContains(response, '&quot;defaultLatitude&quot;: 52.49')
+        self.assertIsNone(Post.get_user_intro(user))
+        enqueue.assert_not_called()
+
+        data["intro"] += "\n\n" + "Мои **проекты** и увлечения. " * 25
+        response = self.client.post(reverse("intro"), data)
+        self.assertRedirects(response, reverse("on_review"), fetch_redirect_response=False)
+        user.refresh_from_db()
+        self.assertEqual(user.geo, {"latitude": 52.49, "longitude": 13.32, "precise": True})
+        self.assertEqual(Post.get_user_intro(user).text, data["intro"].strip())
+        enqueue.assert_called_once()
 
 
 class TestProfileEditing(TestCase):

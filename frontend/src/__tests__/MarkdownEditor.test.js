@@ -389,12 +389,66 @@ it("wraps selected lines in post columns and inserts the requested table size", 
     expect(cm.getValue().match(/Текст/g)).toHaveLength(6);
 });
 
+it("syncs the onboarding editor with the counter and form without looking up members", async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<form class="compose-form-text" data-no-mentions><textarea name="intro" minlength="600" data-counter></textarea></form>';
+    const input = document.querySelector("textarea");
+    editor = createFullMarkdownEditor(input);
+    expect(editor.gui.toolbar.querySelector(".columns-2")).not.toBeNull();
+    act(() => editor.codemirror.setValue("@anna"));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(document.querySelector(".markdown-counter.bad").textContent).toBe("💩 5 / 600");
+    const text = "**Intro** ".repeat(60);
+    act(() => editor.codemirror.setValue(text));
+    expect(document.querySelector(".markdown-counter.good").textContent).toBe("🙂 600");
+    expect(new FormData(input.form).get("intro")).toBe(text);
+});
+
+it.each(["intro", "text"])("blocks short Markdown in the %s intro field", name => {
+    document.body.innerHTML = `<form><div class="compose-form-text">
+        <textarea name="${name}" minlength="600" data-validate-length required>Короткое интро</textarea>
+        <div class="form-row-errors" hidden></div>
+    </div></form>`;
+    const input = document.querySelector("textarea");
+    editor = createFullMarkdownEditor(input);
+    const submit = vi.fn(event => event.preventDefault());
+    input.form.addEventListener("submit", submit);
+    input.form.requestSubmit();
+    const error = document.querySelector(".form-row-errors");
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toContain("600");
+    const short = "я".repeat(598) + "😎";
+    editor.codemirror.setValue("  " + short + "  ");
+    input.form.requestSubmit();
+    expect(submit).not.toHaveBeenCalled();
+    expect(error.textContent).toContain("599");
+    editor.codemirror.setValue(short + "!");
+    expect(error.hidden).toBe(true);
+    input.form.requestSubmit();
+    expect(submit).toHaveBeenCalledOnce();
+});
+
+it("counts project drafts against the publication limit without enforcing it", () => {
+    document.body.innerHTML = '<textarea data-counter="1500" data-counter-label="Для публикации ">Draft</textarea>';
+    const input = document.querySelector("textarea");
+    editor = createFullMarkdownEditor(input);
+    const counter = document.querySelector(".markdown-counter");
+    expect(counter.textContent).toBe("Для публикации 💩 5 / 1500");
+    expect(input.checkValidity()).toBe(true);
+    for (const [count, emoji] of [[1500, "🙂"], [1600, "😎"], [1800, "🚀"], [2000, "💎🚀👍"]]) {
+        editor.codemirror.setValue("x".repeat(count));
+        expect(counter.textContent).toBe("Для публикации " + emoji + " " + count);
+    }
+});
+
 it("shares the main toolbar without Club-only formatting outside post forms", () => {
     document.body.innerHTML = "<form><textarea></textarea></form>";
     const input = document.querySelector("textarea");
     const values = [];
     input.addEventListener("input", () => values.push(input.value));
     editor = createFullMarkdownEditor(input);
+    expect(document.querySelector(".markdown-counter")).toBeNull();
     expect(editor.gui.toolbar.querySelector(".columns-2, .table, .spoiler")).toBeNull();
     expect(editor.gui.toolbar.querySelector(".image")).not.toBeNull();
     expect(editor.gui.toolbar.querySelector(".strikethrough")).not.toBeNull();

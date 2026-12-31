@@ -1,106 +1,184 @@
-.intro {
-    padding-top: 50px;
-    font-size: 110%;
+.intro-form {
+    padding-top: 40px;
+    text-align: center;
 }
 
-    .intro .form-title {
-        font-size: 300%;
+    .intro-form .form-row textarea {
+        min-height: 700px;
+        text-align: left;
+        transform: none;
     }
 
-    .intro-form {
-        padding-top: 40px;
-        text-align: center;
+.intro {
+    padding-top: clamp(24px, 5vw, 56px);
+    font-size: 18px;
+    line-height: 1.55;
+}
+
+    .intro-welcome {
+        padding: 0 clamp(8px, 4vw, 30px);
     }
 
-        .form-row #id_slug {
-            max-width: 220px;
+        .intro-welcome .form-title {
+            margin: 0;
+            padding: 0;
+            font-size: clamp(40px, 6vw, 56px);
+        }
+
+        .intro-welcome p:first-of-type {
+            margin-top: 4px;
+            text-align: center;
+            font-size: 120%;
             font-weight: 500;
         }
 
-        .form-row #id_full_name {
-            max-width: 430px;
-            font-weight: 500;
+    .intro p a {
+        font-weight: 600;
+    }
+
+    .intro .intro-form {
+        padding-top: 12px;
+        text-align: left;
+    }
+
+        .intro .block {
+            padding: clamp(20px, 4vw, 36px);
+            margin-bottom: 24px;
         }
 
-        .form-row #id_email {
-            max-width: 350px;
-            font-weight: 500;
+        .intro .intro-form h2 {
+            margin: clamp(60px, 8vw, 84px) 0 28px;
+            text-align: center;
+            text-wrap: balance;
+            font-size: clamp(27px, 4vw, 36px);
+            line-height: 1.25;
         }
 
-        .form-row #id_avatar {
-            max-width: 350px;
+        .intro-identity {
+            display: grid;
+            grid-template-columns: 160px minmax(0, 1fr);
+            align-items: center;
+            gap: 28px;
         }
 
-        .form-row #id_bio {
-            width: 80%;
-            height: 180px;
-            min-height: auto;
-        }
-
-        .form-row #id_contact {
-            width: 80%;
-        }
-
-        .form-row #id_country,
-        .form-row #id_city {
-            display: inline-block;
-            width: 35%;
-            min-width: 150px;
-        }
-
-        .intro-form textarea,
-        .intro-form .CodeMirror {
-            text-align: left;
-            min-height: 700px;
-            transform: scale(1);
-        }
-
-        .form-row #id_company {
-            max-width: 400px;
-            font-weight: 500;
-        }
-
-        .form-row #id_position {
-            max-width: 500px;
-            font-weight: 500;
-        }
-
-        .form-row #id_referer {
-            max-width: 500px;
-            font-weight: 500;
-        }
-
-        .intro-form-counter {
-            display: block;
-            text-align: right;
-            font-size: clamp(18px, 2vw, 22px);
-            font-weight: bold;
-            font-variant-numeric: tabular-nums;
-            padding-top: 12px;
-        }
-
-            .intro-form-counter.bad {
-                color: #c41509;
+            .intro-avatar-label {
+                display: block;
+                text-align: center;
+                margin-top: 10px;
+                cursor: pointer;
             }
 
-            .intro-form-counter.good {
-                color: #53AA68;
+            .intro-fields {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 20px;
             }
 
-    .intro .network-block {
-        max-width: 600px;
-    }
+            .intro .intro-fields input,
+            .intro .intro-username,
+            .intro .intro-username input {
+                font-size: clamp(22px, 3vw, 26px);
+                font-weight: 700;
+            }
 
-    .intro-bot-button {
-        flex-direction: column;
-        gap: 20px;
-        padding: 20px;
-    }
+            .intro-username {
+                display: grid;
+                grid-template-columns: max-content minmax(0, 1fr);
+                align-items: center;
+                margin-top: 8px;
+                padding-left: 15px;
+                border-radius: 8px;
+                background: var(--input-bg-color);
+                box-shadow: 0 0 0 1px var(--input-border-color);
+            }
 
-        .intro-bot-button-image {
-            display: block;
-            width: 100px;
-            height: 100px;
-            border-radius: 50%;
-            object-fit: cover;
+                .intro-username:focus-within {
+                    outline: 2px solid var(--text-color);
+                }
+
+                .intro-username span {
+                    white-space: nowrap;
+                    opacity: .6;
+                    font-weight: 400;
+                }
+
+                .intro-username #id_slug {
+                    margin: 0;
+                    padding-left: 0;
+                    min-width: 0;
+                    background: transparent;
+                    transform: none;
+                    box-shadow: none;
+                }
+
+        .intro .errorlist {
+            list-style: none;
+            padding: 0;
+            color: #e43b47;
         }
+
+        .intro .compose-form-text {
+            margin-block: 22px;
+            padding: 0 clamp(10px, 2vw, 20px) 12px;
+            border: 2px solid var(--text-color);
+            border-radius: 12px;
+        }
+
+            .intro .editor-toolbar {
+                border-top: 0;
+            }
+
+            .intro #id_intro {
+                width: 100%;
+                min-height: 400px;
+            }
+
+        .intro-tips {
+            margin-top: 20px;
+            padding: 18px clamp(14px, 3vw, 22px);
+            border-radius: 12px;
+            font-size: 95%;
+            line-height: 1.4;
+            background: color-mix(in srgb, #ffc45b 13%, var(--block-bg-color));
+        }
+
+            .intro-tips ul {
+                display: grid;
+                gap: 6px;
+                list-style: none;
+                margin: 10px 0 0;
+                padding: 0;
+            }
+
+            .intro-tips li {
+                margin: 0;
+                padding: 0;
+                line-height: 1.35;
+            }
+
+        .intro-submit label {
+            display: flex;
+            gap: 12px;
+            cursor: pointer;
+        }
+
+            .intro-submit input {
+                flex: none;
+                width: 22px;
+                height: 22px;
+                margin-top: 3px;
+            }
+
+        .intro-submit .button {
+            display: block;
+            width: min(100%, 440px);
+            margin: 30px auto 0;
+            padding: 22px 12px;
+            font-size: clamp(20px, 4vw, 26px);
+        }
+
+    @media (max-width: 670px) {
+        .intro-identity {
+            grid-template-columns: 1fr;
+        }
+    }
