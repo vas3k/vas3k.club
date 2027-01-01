@@ -4,25 +4,16 @@
 {% load text_filters %}
 
 {% block post %}
-<section class="content">
+<section class="content post-content post-layout-grid">
+    {% block post_upvote %}
+        {% if me.id != post.author_id %}
+            <div class="post-upvote">
+                {% include "posts/widgets/post_upvote.html" with variant="checkbox" caption="Мне тоже интересно!" %}
+            </div>
+        {% endif %}
+    {% endblock %}
+
     <article class="post block post-layout-block">
-        {% block post_upvote %}
-            {% if me.id != post.author_id %}
-                <div class="post-upvote">
-                    <span data-island="PostUpvote" data-json-initial-upvotes="{{ post.upvotes }}"
-                                 data-json-hours-to-retract-vote="{{settings.RETRACT_VOTE_IN_HOURS}}"
-                                 data-prop-vote-url="{% url "toggle_post_vote" post.slug %}"
-                                 data-prop-variant="checkbox"
-                                 data-prop-caption="Мне тоже интересно!"
-                                 {% if upvoted_at %}
-                                    data-json-initial-is-voted="true"
-                                    data-prop-initial-upvote-timestamp={{upvoted_at}}
-                                 {% endif %}
-                                 {% if not me|can_upvote_post:post or upvote_disabled %}data-json-is-disabled="true"{% endif %}>
-                    </span>
-                </div>
-            {% endif %}
-        {% endblock %}
 
         {% block post_header %}
             <header class="post-header">
@@ -86,6 +77,12 @@
         {% endblock %}
 
         {% block post_footer %}
+            {% if post.text|length > 1000 %}
+                <div class="post-actions-line post-actions-line-bottom">
+                    {% include "posts/widgets/post_actions_line.html" with hide_meta=True %}
+                </div>
+            {% endif %}
+
             <section class="post-footer p-author">
                 {% include "users/widgets/small.html" with user=post.author created_at=post.created_at %}
             </section>

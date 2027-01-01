@@ -211,68 +211,21 @@
         justify-self: start;
     }
 
-.post-layout-block {
-    display: grid;
-    grid-template-columns: minmax(auto, 1fr) min-content;
-    grid-template-rows: auto auto auto;
-    justify-content: stretch;
-    align-items: flex-start;
-}
-
-    .post-layout-block .post-upvote {
-        grid-column-start: 2;
-        grid-column-end: 3;
-        grid-row-start: 1;
-        grid-row-end: 2;
-        justify-self: end;
-        padding-left: 10px;
-    }
-
-    .post-layout-block .post-header {
-        grid-column-start: 1;
-        grid-column-end: 2;
-        grid-row-start: 1;
-        grid-row-end: 2;
-        justify-self: start;
-    }
-
-    .post-layout-block .text-body {
-        grid-column: 1 / -1;
-        grid-row: 2;
+.post-layout-block .text-body {
         min-width: 0;
     }
 
-    .post-layout-block .text-body-layout-notitle {
-        grid-column: 1;
-        grid-row: 1 / 3;
-    }
-
     .post-layout-block .post-footer {
-        grid-column-start: 1;
-        grid-column-end: 3;
-        grid-row-start: 3;
-        grid-row-end: 4;
-        justify-self: stretch;
         display: flex;
         justify-content: space-between;
     }
 
     .post-layout-block > .post-moderation {
-        grid-column: 1 / -1;
-        grid-row: 2;
         min-width: 0;
     }
 
     .post-layout-block > .post-moderation:has(> .block-moderation) {
         margin-top: 40px;
-    }
-
-    .post-layout-block > .post-moderation ~ .text-body {
-        grid-row: 3;
-    }
-
-    .post-layout-block > .post-moderation ~ .post-footer {
-        grid-row: 4;
     }
 
 .battle-title {
