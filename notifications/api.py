@@ -6,13 +6,17 @@ from django.core.cache import cache
 from django.views.decorators.http import require_http_methods
 
 from authn.decorators.api import api
-from club.exceptions import AccessDenied, ApiBadRequest
+from club.exceptions import AccessDenied, ApiAccessDenied, ApiBadRequest
 from common.api import API
 
 
 @api(require_auth=True)
 @require_http_methods(["POST"])
 def link_telegram(request):
+    # Telegram receives login codes. Only a CSRF-checked browser session may change it.
+    if request.oauth_token or not request.COOKIES.get("token"):
+        raise ApiAccessDenied()
+
     data = API.parse_body(request)
 
     if not data.get("id") or not isinstance(data.get("hash"), str) or not data["hash"]:
