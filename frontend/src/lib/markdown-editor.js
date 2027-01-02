@@ -51,7 +51,13 @@ export function createMarkdownEditor(element, options) {
         }
     };
 
-    previewImages(editor.codemirror);
+    const detachPreviews = previewImages(editor.codemirror);
+    const cleanup = editor.cleanup.bind(editor);
+    editor.cleanup = () => {
+        detachPreviews();
+        cleanup();
+    };
+
     return editor;
 }
 
@@ -100,6 +106,7 @@ function parseTrailingImage(cm, line) {
 function previewImages(cm) {
     const previews = new Map();
     const parsedLines = new WeakMap();
+    let scannedTo = 0;
 
     const getImage = (line) => {
         const cached = parsedLines.get(line);
@@ -110,22 +117,36 @@ function previewImages(cm) {
         return image;
     };
 
+    const getScanLimit = () => {
+        const count = cm.lineCount();
+        if (!cm.getWrapperElement().clientHeight) return count;
+
+        const bottom = Math.min(cm.getViewport().to, cm.lineAtHeight(window.innerHeight, "window") + 1);
+        return Math.min(count, bottom + 20);
+    };
+
     const update = (_, changes) => cm.operation(() => {
-        const fenceChanges = changes?.filter(({ text, removed }) =>
-            [...text, ...removed].some(s => s.includes("`") || s.includes("~"))
-        );
-        if (fenceChanges?.length) {
-            const fromLine = Math.min(...fenceChanges.map(({ from }) => from.line));
-            cm.eachLine(fromLine, cm.lineCount(), (line) => {
+        const lineCount = cm.lineCount();
+        if (changes?.length) {
+            const fromLine = changes.reduce((min, { from }) => Math.min(min, from.line), Infinity);
+            cm.eachLine(fromLine, lineCount, (line) => {
                 parsedLines.delete(line);
             });
         }
 
+        const fullScan = !changes || changes.some(change => change.origin === "setValue");
+        const changedTo = changes?.reduce((max, { from, text }) => Math.max(max, from.line + text.length), 0) || 0;
+        const limit = fullScan ? lineCount : Math.min(lineCount, Math.max(getScanLimit(), changedTo));
+
         const blocks = new Map();
         let columns = 0;
         let images = [];
+        let lineNo = 0;
 
         cm.eachLine((line) => {
+            if (lineNo >= limit && !columns) return true;
+            lineNo++;
+
             const text = line.text.trim();
             if (!text) return;
 
@@ -157,6 +178,8 @@ function previewImages(cm) {
             else columns = 0;
         });
 
+        scannedTo = lineNo;
+
         for (const [line, { columns, images }] of blocks) {
             const key = JSON.stringify([columns, ...images.map(image => image.line.text)]);
             const current = previews.get(line);
@@ -183,13 +206,30 @@ function previewImages(cm) {
 
         for (const [line, preview] of previews) {
             if (blocks.has(line)) continue;
+            const currentLine = cm.getLineNumber(line);
+            if (currentLine !== null && currentLine >= scannedTo) continue;
             preview.widget.clear();
             previews.delete(line);
         }
     });
 
+    const onViewport = () => {
+        if (scannedTo >= cm.lineCount()) return;
+        if (getScanLimit() > scannedTo) update(cm, []);
+    };
+
     cm.on("changes", update);
+    cm.on("viewportChange", onViewport);
+    window.addEventListener("scroll", onViewport, { passive: true });
+    window.addEventListener("resize", onViewport, { passive: true });
     update();
+
+    return () => {
+        cm.off("changes", update);
+        cm.off("viewportChange", onViewport);
+        window.removeEventListener("scroll", onViewport);
+        window.removeEventListener("resize", onViewport);
+    };
 }
 
 function markdownBlock(cm, line) {

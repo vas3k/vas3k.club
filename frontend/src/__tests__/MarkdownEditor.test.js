@@ -149,6 +149,55 @@ it("previews trailing images in quotes, spoilers, lists and line ends only", () 
     expect(cm.lineInfo(3).widgets?.[0].node.querySelector("img")?.getAttribute("src")).toBe(a);
 });
 
+it("defers off-screen preview re-parsing until scrolled into view", () => {
+    const cm = openPost();
+    const lines = [
+        "x~~~",
+        image,
+        ...Array.from({ length: 28 }, (_, i) => `Paragraph ${i}`),
+        "{{",
+        image,
+        image,
+        "}}",
+        ...Array.from({ length: 20 }, (_, i) => `More ${i}`),
+        image,
+    ];
+    cm.setValue(lines.join("\n"));
+
+    let visibleBottom = 10;
+    Object.defineProperty(cm.getWrapperElement(), "clientHeight", { configurable: true, value: 600 });
+    vi.spyOn(cm, "getViewport").mockReturnValue({ from: 0, to: lines.length });
+    vi.spyOn(cm, "lineAtHeight").mockImplementation(() => visibleBottom);
+    const tokensSpy = vi.spyOn(cm, "getLineTokens");
+
+    const colCloseLine = 33;
+    const bottomImgLine = lines.length - 1;
+    expect(cm.lineInfo(1).widgets).toHaveLength(1);
+    expect(cm.lineInfo(colCloseLine).widgets?.[0].node.classList.contains("text-columns-2")).toBe(true);
+    expect(cm.lineInfo(bottomImgLine).widgets).toHaveLength(1);
+
+    // Ordinary edit at line 0 preserves the straddling column block (lines 30..33) without splitting it,
+    // and does not re-parse the far off-screen image yet.
+    cm.replaceRange("y", { line: 0, ch: 0 });
+    expect(cm.lineInfo(1).widgets).toHaveLength(1);
+    expect(cm.lineInfo(colCloseLine).widgets?.[0].node.classList.contains("text-columns-2")).toBe(true);
+    expect(cm.lineInfo(31).widgets || []).toHaveLength(0);
+    expect(tokensSpy).not.toHaveBeenCalledWith(bottomImgLine, true);
+
+    // Turning line 0 into a fence hides visible previews immediately without re-parsing off-screen lines.
+    cm.replaceRange("", { line: 0, ch: 0 }, { line: 0, ch: 2 });
+    expect(cm.lineInfo(1).widgets || []).toHaveLength(0);
+    expect(cm.lineInfo(bottomImgLine).widgets).toHaveLength(1);
+    expect(tokensSpy).not.toHaveBeenCalledWith(bottomImgLine, true);
+
+    // Scrolling down re-parses the off-screen images and clears their stale previews.
+    visibleBottom = bottomImgLine;
+    window.dispatchEvent(new Event("scroll"));
+    expect(tokensSpy).toHaveBeenCalledWith(bottomImgLine, true);
+    expect(cm.lineInfo(colCloseLine).widgets || []).toHaveLength(0);
+    expect(cm.lineInfo(bottomImgLine).widgets || []).toHaveLength(0);
+});
+
 it.each([false, true])("completes a post mention at the cursor (mobile %s)", async (mobile) => {
     document.body.dataset.usersUrl = "/users.json";
     vi.stubGlobal("matchMedia", () => ({ matches: mobile }));
@@ -636,7 +685,7 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         expect(form.checkValidity()).toBe(false);
         form.elements.href.value = "https://vas3k.club/post/33531/";
         act(() => form.requestSubmit());
-        expect(input.value).toBe(image + "[](https://vas3k.club/post/33531/)");
+        expect(input.value).toBe(image + "\n[](https://vas3k.club/post/33531/)");
     });
 
     it("opens the same dialog on Ctrl+K and cancels without editing", async () => {
@@ -654,7 +703,7 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
     });
 
     it("places the caret after the default button prefix in replies", async () => {
-        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        vi.stubGlobal("ResizeObserver", class { observe() { } unobserve() { } disconnect() { } });
         const input = reply("b");
         const cm = document.querySelector(".CodeMirror")?.CodeMirror;
         await act(async () => document.querySelector('[title="Стили"]').click());
@@ -664,7 +713,7 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
     });
 
     it("formats a multiline reply from the compact menu", async () => {
-        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        vi.stubGlobal("ResizeObserver", class { observe() { } unobserve() { } disconnect() { } });
         const input = reply("b");
         const cm = document.querySelector(".CodeMirror")?.CodeMirror;
         if (cm) {
@@ -711,7 +760,7 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         expect(reply("b").value).toBe("");
         const restored = reply("a");
         expect(restored.value).toBe(input.value);
-        const submit = vi.spyOn(restored.form, "requestSubmit").mockImplementation(() => {});
+        const submit = vi.spyOn(restored.form, "requestSubmit").mockImplementation(() => { });
         const target = document.querySelector(".CodeMirror")?.CodeMirror.getInputField() || restored;
         target.dispatchEvent(
             new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }),
@@ -747,10 +796,12 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         );
         const input = reply("b");
         const cm = document.querySelector(".CodeMirror")?.CodeMirror;
-        fetch.mockResolvedValueOnce(Response.json({ users: [
-            { slug: "ka", full_name: "Kate" },
-            { slug: "kat", full_name: "Katerina" },
-        ] }));
+        fetch.mockResolvedValueOnce(Response.json({
+            users: [
+                { slug: "ka", full_name: "Kate" },
+                { slug: "kat", full_name: "Katerina" },
+            ]
+        }));
         act(() => {
             if (cm) cm.replaceSelection("@Ka");
             else {
