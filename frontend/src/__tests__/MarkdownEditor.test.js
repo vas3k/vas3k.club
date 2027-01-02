@@ -89,6 +89,115 @@ it.each([2, 3])("only shows one preview per image in %i columns", count => {
     expect(widgets().map(node => node.className)).toEqual(["editor-image-preview", "editor-image-preview"]);
 });
 
+it("previews trailing images in quotes, spoilers, lists and line ends only", () => {
+    const cm = openPost();
+    const a = "https://i.vas3k.club/a.jpg";
+    const b = "https://i.vas3k.club/b.jpg";
+    cm.setValue([
+        `![](${a})`,
+        `![Подпись .image-wide](${b})`,
+        `Вот фотка: ![](${a})   `,
+        `Привет! Вот фото: ![](${b})`,
+        `Текст до ![](${a}) текст после`,
+        `![](${a}) ![](${b})`,
+        `> ![](${a})`,
+        `> Цитата ![](${b})`,
+        `>! ![](${a})`,
+        `- ![](${a})`,
+        `1. Пункт ![](${b})`,
+        `Текст | ![](${b})`,
+        `| ![](${a}) | Подпись |`,
+        `В коде: \`![](${a})\``,
+        "```markdown",
+        `![](${a})`,
+        "```",
+        `[ссылка](${a})`,
+    ].join("\n"));
+
+    const previewsByLine = [];
+    cm.eachLine((line) => {
+        const imgs = (line.widgets || []).flatMap(w => Array.from(w.node.querySelectorAll("img"), img => img.getAttribute("src")));
+        if (imgs.length) previewsByLine.push([cm.getLineNumber(line), imgs]);
+    });
+
+    expect(previewsByLine).toEqual([
+        [0, [a]],
+        [1, [b]],
+        [2, [a]],
+        [3, [b]],
+        [5, [b]],
+        [6, [a]],
+        [7, [b]],
+        [8, [a]],
+        [9, [a]],
+        [10, [b]],
+        [11, [b]],
+    ]);
+    expect(cm.lineInfo(0).widgets[0].node.querySelector("img").getAttribute("alt")).toBe("");
+    expect(cm.lineInfo(1).widgets[0].node.querySelector("img").getAttribute("alt")).toBe("Подпись .image-wide");
+
+    // Removing the opening code fence reveals the previously hidden preview below it.
+    cm.replaceRange("", { line: 14, ch: 0 }, { line: 14, ch: 11 });
+    expect(cm.lineInfo(15).widgets?.[0].node.querySelector("img")?.getAttribute("src")).toBe(a);
+
+    // Typing an opening and closing code fence one character at a time toggles previews immediately.
+    cm.setValue(`\n\n\n![](${a})`);
+    expect(cm.lineInfo(3).widgets).toHaveLength(1);
+    for (let ch = 0; ch < 3; ch++) cm.replaceRange("`", { line: 0, ch });
+    expect(cm.lineInfo(3).widgets || []).toHaveLength(0);
+    for (let ch = 0; ch < 3; ch++) cm.replaceRange("`", { line: 2, ch });
+    expect(cm.lineInfo(3).widgets?.[0].node.querySelector("img")?.getAttribute("src")).toBe(a);
+});
+
+it("defers off-screen preview re-parsing until scrolled into view", () => {
+    const cm = openPost();
+    const lines = [
+        "x~~~",
+        image,
+        ...Array.from({ length: 28 }, (_, i) => `Paragraph ${i}`),
+        "{{",
+        image,
+        image,
+        "}}",
+        ...Array.from({ length: 20 }, (_, i) => `More ${i}`),
+        image,
+    ];
+    cm.setValue(lines.join("\n"));
+
+    let visibleBottom = 10;
+    Object.defineProperty(cm.getWrapperElement(), "clientHeight", { configurable: true, value: 600 });
+    vi.spyOn(cm, "getViewport").mockReturnValue({ from: 0, to: lines.length });
+    vi.spyOn(cm, "lineAtHeight").mockImplementation(() => visibleBottom);
+    const tokensSpy = vi.spyOn(cm, "getLineTokens");
+
+    const colCloseLine = 33;
+    const bottomImgLine = lines.length - 1;
+    expect(cm.lineInfo(1).widgets).toHaveLength(1);
+    expect(cm.lineInfo(colCloseLine).widgets?.[0].node.classList.contains("text-columns-2")).toBe(true);
+    expect(cm.lineInfo(bottomImgLine).widgets).toHaveLength(1);
+
+    // Ordinary edit at line 0 preserves the straddling column block (lines 30..33) without splitting it,
+    // and does not re-parse the far off-screen image yet.
+    cm.replaceRange("y", { line: 0, ch: 0 });
+    expect(cm.lineInfo(1).widgets).toHaveLength(1);
+    expect(cm.lineInfo(colCloseLine).widgets?.[0].node.classList.contains("text-columns-2")).toBe(true);
+    expect(cm.lineInfo(31).widgets || []).toHaveLength(0);
+    expect(tokensSpy).not.toHaveBeenCalledWith(bottomImgLine, true);
+
+    // Turning line 0 into a fence hides visible previews immediately without re-parsing off-screen lines.
+    cm.replaceRange("", { line: 0, ch: 0 }, { line: 0, ch: 2 });
+    expect(cm.lineInfo(1).widgets || []).toHaveLength(0);
+    expect(cm.lineInfo(bottomImgLine).widgets).toHaveLength(1);
+    expect(tokensSpy).not.toHaveBeenCalledWith(bottomImgLine, true);
+
+    // Scrolling down re-parses the off-screen images and clears their stale previews.
+    visibleBottom = bottomImgLine;
+    window.dispatchEvent(new Event("scroll"));
+    expect(tokensSpy).toHaveBeenCalledWith(bottomImgLine, true);
+    expect(cm.lineInfo(colCloseLine).widgets || []).toHaveLength(0);
+    expect(cm.lineInfo(bottomImgLine).widgets || []).toHaveLength(0);
+});
+
 it.each([false, true])("completes a post mention at the cursor (mobile %s)", async (mobile) => {
     document.body.dataset.usersUrl = "/users.json";
     vi.stubGlobal("matchMedia", () => ({ matches: mobile }));
@@ -196,7 +305,7 @@ it("drops a photo at the pointer and keeps subsequent edits and cursor movement"
     expect(drop.defaultPrevented).toBe(true);
     cm.setCursor(0, 0);
     cm.replaceSelection("!");
-    await vi.waitFor(() => expect(editor.element.value).toBe(`!first\nsec${image}ond`));
+    await vi.waitFor(() => expect(editor.element.value).toBe(`!first\nsec${image}\nond`));
     expect(cm.getCursor()).toMatchObject({ line: 0, ch: 1 });
 });
 
@@ -207,8 +316,38 @@ it.each([false, true])("pastes the image without duplicating its URL (mobile %s)
     const paste = new Event("paste", { bubbles: true, cancelable: true });
     Object.defineProperty(paste, "clipboardData", { value: { files: [photo], getData: () => url } });
     cm.getInputField().dispatchEvent(paste);
-    await vi.waitFor(() => expect(cm.getValue()).toBe(image));
+    await vi.waitFor(() => expect(cm.getValue()).toBe(`${image}\n`));
+    if (!mobile) expect(cm.getCursor()).toMatchObject({ line: 1, ch: 0 });
     expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+    ["> ", `> ${image}\n> `, { line: 1, ch: 2 }],
+    [">! ", `>! ${image}\n>! `, { line: 1, ch: 3 }],
+    ["- ", `- ${image}\n- `, { line: 1, ch: 2 }],
+    ["1. ", `1. ${image}\n2. `, { line: 1, ch: 3 }],
+])("continues markdown block prefix on upload after %j", async (prefix, expected, cursor) => {
+    const cm = openPost();
+    cm.setValue(prefix);
+    cm.setCursor(0, prefix.length);
+    cm.focus();
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { files: [photo] } });
+    cm.getInputField().dispatchEvent(paste);
+    await vi.waitFor(() => expect(cm.getValue()).toBe(expected));
+    expect(cm.getCursor()).toMatchObject(cursor);
+});
+
+it("does not insert a newline when uploading inside a table row", async () => {
+    const cm = openPost();
+    cm.setValue("|  | Подпись |");
+    cm.setCursor(0, 2);
+    cm.focus();
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { files: [photo] } });
+    cm.getInputField().dispatchEvent(paste);
+    await vi.waitFor(() => expect(cm.getValue()).toBe(`| ${image} | Подпись |`));
+    expect(cm.getCursor()).toMatchObject({ line: 0, ch: 2 + image.length });
 });
 
 it("leaves text-only paste to CodeMirror", () => {
@@ -546,7 +685,7 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         expect(form.checkValidity()).toBe(false);
         form.elements.href.value = "https://vas3k.club/post/33531/";
         act(() => form.requestSubmit());
-        expect(input.value).toBe(image + "[](https://vas3k.club/post/33531/)");
+        expect(input.value).toBe(image + "\n[](https://vas3k.club/post/33531/)");
     });
 
     it("opens the same dialog on Ctrl+K and cancels without editing", async () => {
@@ -564,7 +703,7 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
     });
 
     it("places the caret after the default button prefix in replies", async () => {
-        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        vi.stubGlobal("ResizeObserver", class { observe() { } unobserve() { } disconnect() { } });
         const input = reply("b");
         const cm = document.querySelector(".CodeMirror")?.CodeMirror;
         await act(async () => document.querySelector('[title="Стили"]').click());
@@ -574,7 +713,7 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
     });
 
     it("formats a multiline reply from the compact menu", async () => {
-        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        vi.stubGlobal("ResizeObserver", class { observe() { } unobserve() { } disconnect() { } });
         const input = reply("b");
         const cm = document.querySelector(".CodeMirror")?.CodeMirror;
         if (cm) {
@@ -612,12 +751,16 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         const cm = document.querySelector(".CodeMirror")?.CodeMirror;
         expect(Boolean(cm)).toBe(mode === "desktop");
         await act(async () => pickPhoto());
-        expect(input.value).toBe(`@alice, ${image}`);
-        expect(cm ? cm.getCursor().ch : input.selectionStart).toBe(input.value.length);
+        expect(input.value).toBe(`@alice, ${image}\n`);
+        if (cm) {
+            expect(cm.getCursor()).toMatchObject({ line: 1, ch: 0 });
+        } else {
+            expect(input.selectionStart).toBe(input.value.length);
+        }
         expect(reply("b").value).toBe("");
         const restored = reply("a");
         expect(restored.value).toBe(input.value);
-        const submit = vi.spyOn(restored.form, "requestSubmit").mockImplementation(() => {});
+        const submit = vi.spyOn(restored.form, "requestSubmit").mockImplementation(() => { });
         const target = document.querySelector(".CodeMirror")?.CodeMirror.getInputField() || restored;
         target.dispatchEvent(
             new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }),
@@ -653,10 +796,12 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         );
         const input = reply("b");
         const cm = document.querySelector(".CodeMirror")?.CodeMirror;
-        fetch.mockResolvedValueOnce(Response.json({ users: [
-            { slug: "ka", full_name: "Kate" },
-            { slug: "kat", full_name: "Katerina" },
-        ] }));
+        fetch.mockResolvedValueOnce(Response.json({
+            users: [
+                { slug: "ka", full_name: "Kate" },
+                { slug: "kat", full_name: "Katerina" },
+            ]
+        }));
         act(() => {
             if (cm) cm.replaceSelection("@Ka");
             else {
@@ -684,9 +829,9 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
             pickPhoto();
             pickPhoto();
         });
-        expect(input.value.endsWith(image)).toBe(true);
+        expect(input.value.endsWith(`${image}\n`)).toBe(true);
         await act(async () => first.resolve(Response.json({ uploaded: "first.jpg" })));
-        expect(input.value).toBe(`![](first.jpg)${image}`);
+        expect(input.value).toBe(`![](first.jpg)\n${image}\n`);
     });
 
     it("does not restore a placeholder deleted while uploading", async () => {
@@ -712,7 +857,7 @@ describe.each(["mobile", "desktop"])("%s replies", (mode) => {
         await act(async () => pending.resolve(Response.json({ uploaded: [url] })));
         expect(next.value).toBe("");
         await act(async () => pickPhoto());
-        expect(next.value).toBe(image);
+        expect(next.value).toBe(`${image}\n`);
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(reply("a").value).toBe("@alice, ");
     });

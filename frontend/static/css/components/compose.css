@@ -272,9 +272,21 @@
         padding-left: 15px;
     }
 
+    :is(.compose-form-text, .comment-markdown-editor) .CodeMirror .CodeMirror-line:has(.cm-quote) ~ .CodeMirror-linewidget {
+        border-left: var(--editor-quote-border);
+        padding-left: 15px;
+    }
+
         :is(.compose-form-text, .comment-markdown-editor) .CodeMirror .cm-quote {
-            color: var(--editor-quote-color, inherit);
             font-style: normal;
+        }
+
+        :is(.compose-form-text, .comment-markdown-editor) .CodeMirror .cm-quote:not(.cm-link, .cm-url) {
+            color: var(--editor-quote-color, inherit);
+        }
+
+        :is(.compose-form-text, .comment-markdown-editor) .CodeMirror .cm-url {
+            color: color-mix(in srgb, var(--text-color) 40%, var(--bg-color));
         }
 
 .comment-markdown-editor {

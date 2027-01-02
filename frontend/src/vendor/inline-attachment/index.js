@@ -22,31 +22,64 @@ async function upload(file) {
     return `![](${url})`;
 }
 
+function isTableRow(line) {
+    const trimmed = line.trim();
+    return trimmed.startsWith("|") && trimmed.indexOf("|", 1) > 0;
+}
+
 function insertInEditor(cm) {
     const placeholder = "![Загружаю файл...]()";
     const start = cm.getCursor("from");
-    cm.replaceSelection(placeholder, "end");
-    const marker = cm.markText(start, cm.getCursor());
+    const inTable = isTableRow(cm.getLine(start.line));
+    let end;
+    let suffixEnd;
+
+    cm.operation(() => {
+        cm.replaceSelection(placeholder, "end");
+        end = cm.getCursor();
+        if (!inTable) {
+            cm.execCommand("continueMarkdownNewline");
+        }
+        suffixEnd = cm.getCursor();
+    });
+
+    const marker = cm.markText(start, end);
+    const suffix = cm.getRange(end, suffixEnd);
+    const suffixMarker = cm.markText(end, suffixEnd);
 
     return (replacement) => {
         const range = marker.find();
+        const suffixRange = suffixMarker.find();
         marker.clear();
-        if (range && cm.getRange(range.from, range.to) === placeholder) {
+        suffixMarker.clear();
+        if (!range || cm.getRange(range.from, range.to) !== placeholder) return;
+
+        if (replacement) {
             cm.replaceRange(replacement, range.from, range.to);
+        } else {
+            const removeTo = suffixRange && cm.getRange(suffixRange.from, suffixRange.to) === suffix
+                ? suffixRange.to
+                : range.to;
+            cm.replaceRange("", range.from, removeTo);
         }
     };
 }
 
 function insertInTextarea(input, placeholder) {
-    input.setRangeText(placeholder, input.selectionStart, input.selectionEnd, "end");
+    const lineStart = input.value.lastIndexOf("\n", input.selectionStart - 1) + 1;
+    const lineEnd = input.value.indexOf("\n", input.selectionEnd);
+    const currentLine = input.value.slice(lineStart, lineEnd < 0 ? input.value.length : lineEnd);
+    const suffix = isTableRow(currentLine) ? "" : "\n";
+    const token = `${placeholder}${suffix}`;
+    input.setRangeText(token, input.selectionStart, input.selectionEnd, "end");
     input.dispatchEvent(new Event("input", { bubbles: true }));
 
     return (replacement) => {
-        const start = input.value.indexOf(placeholder);
+        const start = input.value.indexOf(token);
         if (start < 0) return;
-        const end = start + placeholder.length;
+        const end = start + token.length;
         const atEnd = input.selectionStart === end && input.selectionEnd === end;
-        input.setRangeText(replacement, start, end, atEnd ? "end" : "preserve");
+        input.setRangeText(replacement ? `${replacement}${suffix}` : "", start, end, atEnd ? "end" : "preserve");
         input.dispatchEvent(new Event("input", { bubbles: true }));
     };
 }

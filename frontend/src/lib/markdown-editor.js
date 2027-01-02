@@ -45,7 +45,19 @@ export function createMarkdownEditor(element, options) {
         "Shift-Tab": (cm) => indentMarkdownBlock(cm, true),
     });
 
-    previewImages(editor.codemirror);
+    editor.codemirror.constructor.commands.continueMarkdownNewline = (cm) => {
+        if (continueMarkdownBlock(cm) === cm.constructor.Pass) {
+            cm.execCommand("newlineAndIndentContinueMarkdownList");
+        }
+    };
+
+    const detachPreviews = previewImages(editor.codemirror);
+    const cleanup = editor.cleanup.bind(editor);
+    editor.cleanup = () => {
+        detachPreviews();
+        cleanup();
+    };
+
     return editor;
 }
 
@@ -70,21 +82,80 @@ function setupCounter(element, cm) {
     return update;
 }
 
+function parseTrailingImage(cm, line) {
+    const tokens = cm.getLineTokens(cm.getLineNumber(line), true);
+    const start = tokens.findLastIndex(t => t.type?.includes("image-marker"));
+    const end = tokens.findLastIndex(t => t.string.trim());
+    if (start === -1 || tokens[start].state.base?.fencedEndRE) return null;
+    if (tokens[end]?.string !== ")" || !tokens[end].type?.includes("url")) return null;
+
+    const slice = tokens.slice(start, end + 1);
+    if (!slice.every(t => t.type?.includes("image") || t.type?.includes("url"))) return null;
+
+    const openUrl = slice.find(t => t.string === "(" && t.type.includes("url"));
+    if (!openUrl) return null;
+
+    const alt = line.text.slice(tokens[start].end + 1, openUrl.start - 1);
+    const src = line.text.slice(openUrl.end, tokens[end].start);
+    if (!src) return null;
+
+    const solo = !line.text.slice(0, tokens[start].start).trim();
+    return { line, alt, src, solo };
+}
+
 function previewImages(cm) {
     const previews = new Map();
-    const update = () => cm.operation(() => {
+    const parsedLines = new WeakMap();
+    let scannedTo = 0;
+
+    const getImage = (line) => {
+        const cached = parsedLines.get(line);
+        if (cached?.text === line.text) return cached.image;
+
+        const image = parseTrailingImage(cm, line);
+        parsedLines.set(line, { text: line.text, image });
+        return image;
+    };
+
+    const getScanLimit = () => {
+        const count = cm.lineCount();
+        if (!cm.getWrapperElement().clientHeight) return count;
+
+        const bottom = Math.min(cm.getViewport().to, cm.lineAtHeight(window.innerHeight, "window") + 1);
+        return Math.min(count, bottom + 20);
+    };
+
+    const update = (_, changes) => cm.operation(() => {
+        const lineCount = cm.lineCount();
+        if (changes?.length) {
+            const fromLine = changes.reduce((min, { from }) => Math.min(min, from.line), Infinity);
+            cm.eachLine(fromLine, lineCount, (line) => {
+                parsedLines.delete(line);
+            });
+        }
+
+        const fullScan = !changes || changes.some(change => change.origin === "setValue");
+        const changedTo = changes?.reduce((max, { from, text }) => Math.max(max, from.line + text.length), 0) || 0;
+        const limit = fullScan ? lineCount : Math.min(lineCount, Math.max(getScanLimit(), changedTo));
+
         const blocks = new Map();
         let columns = 0;
         let images = [];
+        let lineNo = 0;
 
         cm.eachLine((line) => {
+            if (lineNo >= limit && !columns) return true;
+            lineNo++;
+
             const text = line.text.trim();
             if (!text) return;
+
             if (text === "{{" || text === "{{{") {
                 columns = text.length;
                 images = [];
                 return;
             }
+
             if (columns && text === "}".repeat(columns)) {
                 if (images.length) {
                     for (const image of images) blocks.delete(image.line);
@@ -94,23 +165,20 @@ function previewImages(cm) {
                 return;
             }
 
-            const match = text.match(/^!\[([^\]]*)\]\(([^\s]+?)\)(?:\s|$|\.)/);
-            if (!match) {
-                columns = 0;
-                return;
-            }
-            const pos = { line: cm.getLineNumber(line), ch: line.text.indexOf("!") + 1 };
-            const token = cm.getTokenAt(pos);
-            if (!token.type?.includes("image-marker") || token.state.base?.fencedEndRE) {
+            const image = text.endsWith(")") && text.includes("![") && text.includes("](")
+                ? getImage(line)
+                : null;
+            if (!image) {
                 columns = 0;
                 return;
             }
 
-            const image = { line, alt: match[1], src: match[2] };
             blocks.set(line, { columns: 0, images: [image] });
-            if (columns && match[0] === text) images.push(image);
+            if (columns && image.solo) images.push(image);
             else columns = 0;
         });
+
+        scannedTo = lineNo;
 
         for (const [line, { columns, images }] of blocks) {
             const key = JSON.stringify([columns, ...images.map(image => image.line.text)]);
@@ -138,13 +206,30 @@ function previewImages(cm) {
 
         for (const [line, preview] of previews) {
             if (blocks.has(line)) continue;
+            const currentLine = cm.getLineNumber(line);
+            if (currentLine !== null && currentLine >= scannedTo) continue;
             preview.widget.clear();
             previews.delete(line);
         }
     });
 
+    const onViewport = () => {
+        if (scannedTo >= cm.lineCount()) return;
+        if (getScanLimit() > scannedTo) update(cm, []);
+    };
+
     cm.on("changes", update);
+    cm.on("viewportChange", onViewport);
+    window.addEventListener("scroll", onViewport, { passive: true });
+    window.addEventListener("resize", onViewport, { passive: true });
     update();
+
+    return () => {
+        cm.off("changes", update);
+        cm.off("viewportChange", onViewport);
+        window.removeEventListener("scroll", onViewport);
+        window.removeEventListener("resize", onViewport);
+    };
 }
 
 function markdownBlock(cm, line) {
