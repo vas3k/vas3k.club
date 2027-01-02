@@ -32,7 +32,7 @@ class GodmodeCsrfTest(TestCase):
         member = create_approved_user("member")
         before = member.membership_expires_at
         url = reverse("godmode_action", args=["users", member.id, "prolong"])
-        login(self.client, create_approved_user("moderator", roles=[User.ROLE_MODERATOR]))
+        login(self.client, create_approved_user("csrf_moderator", roles=[User.ROLE_MODERATOR]))
         page = self.client.get(url, secure=True)
         token = BeautifulSoup(page.content, "html.parser").select_one('[name="csrfmiddlewaretoken"]')["value"]
         data = {"add_membership_days": 1}

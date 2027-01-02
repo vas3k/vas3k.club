@@ -17,11 +17,13 @@ export default function UserAvatarInput({ inputId, currentAvatar }) {
         };
     }, [inputId, currentAvatar]);
     return (
-        <label className="user-avatar-input" htmlFor={inputId}>
+        <label className="user-avatar-input" htmlFor={inputId} title="Сменить аватар">
             <div
                 className="avatar profile-user-avatar"
                 style={{ backgroundImage: preview ? `url(${JSON.stringify(preview)})` : undefined }}
             />
+            <i className="fas fa-upload" aria-hidden="true" />
+            <span className="sr-only">Сменить аватар</span>
         </label>
     );
 }

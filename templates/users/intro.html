@@ -1,316 +1,176 @@
 {% extends "layout.html" %}
-{% load static %}
+{% load users %}
 
-{% block title %}
-    Привет — {{ block.super }}
-{% endblock %}
+{% block title %}Привет — {{ block.super }}{% endblock %}
 
 {% block content %}
     <div class="content intro">
+        <header class="intro-welcome">
+            <h1 class="form-title">Привет! 👋</h1>
+            <p>
+                Добро пожаловать к нам в Клуб!
+            </p>
+            <p>
+                На входе у нас принято знакомиться. Открытые дружеские отношения и отсутствие оголтелых анонимусов — залог здорового и недушного коммьюнити.
+            </p>
+
+            <p>
+                Для начала <strong>прочитайте <a href="{% url "show_post" "docs" "about" %}">наши правила</a></strong> и <strong><a href="{{ settings.VALUES_GUIDE_URL }}">ценности</a></strong>. Потом налейте себе вина и заполните форму ниже.
+                Если вы тут впервые, можете пойти почитать открытые посты <a href="{{ settings.TELEGRAM_CLUB_CHANNEL_URL }}" rel="noreferrer" target="_blank">на канале</a> и вернуться сюда позднее.
+            </p>
+
+            <p>
+                <strong>Каждый профиль проходит ручную модерацию</strong>. Вот прямо живой и тёплый человек принимает решение.
+                Мы тут не за скорость, а за качество.
+            </p>
+
+            <p>
+                По умолчанию вся заполненная вами информация будет видна только членам Клуба. Не обязательно писать всё как в паспорте, главное &mdash; честно и искренне.
+            </p>
+
+            <p>
+                Если вам всё это не нужно или хотите сохранить приватность — это тоже нормально. Можете <a href="{% url "show_post" "docs" "contact" %}">написать нам</a> и мы вернем деньги.
+            </p>
+        </header>
+
         <form action="{% url "intro" %}" method="post" class="intro-form" enctype="multipart/form-data">
-            <div class="form-title">Привет! 👋</div>
-
-            <div class="block-description" style="max-width: 100%;">
-                <p>
-                    Добро пожаловать к нам в Клуб!
-                </p>
-                <p>
-                    На входе у нас принято знакомиться. Открытые дружеские отношения и отсутствие оголтелых анонимусов — залог здорового и недушного коммьюнити.
-                </p>
-
-                <p>
-                    Для начала <strong>прочитайте <a href="{% url "show_post" "docs" "about" %}">наши правила</a></strong> и <strong><a href="{{ settings.VALUES_GUIDE_URL }}">ценности</a></strong>. Потом налейте себе вина и заполните форму ниже.
-                    Если вы тут впервые, можете пойти почитать открытые посты <a href="{{ settings.TELEGRAM_CLUB_CHANNEL_URL }}" rel="noreferrer" target="_blank">на канале</a> и вернуться сюда позднее.
-                </p>
-
-                <p>
-                    <strong>Каждый профиль проходит ручную модерацию</strong>. Вот прямо живой и тёплый человек принимает решение.
-                    Мы тут не за скорость, а за качество.
-                </p>
-
-                <p>
-                    По умолчанию вся заполненная вами информация будет видна только членам Клуба. Не обязательно писать всё как в паспорте, главное &mdash; честно и искренне.
-                </p>
-
-                <p>
-                    Если вам всё это не нужно или хотите сохранить приватность — это тоже нормально. Можете <a href="{% url "show_post" "docs" "contact" %}">написать нам</a> и мы вернем деньги.
-                </p>
-            </div>
-
-            <div class="clearfix50"></div>
-
             {% csrf_token %}
-
-            <div class="form-row">
-                <label for="{{ form.slug.id_for_label }}" class="form-label">
-                    {{ form.slug.label }}
-                </label>
-                {{ form.slug }}
-                {% if form.slug.errors %}<span class="form-row-errors">{{ form.slug.errors }}</span>{% endif %}
-                <span class="form-row-help">Используется как URL вашей странички, для входа и для реплаев.<br>Потому только латиница, циферки и чёрточки без пробелов.</span>
-            </div>
-
-            <div class="form-row">
-                <label for="{{ form.full_name.id_for_label }}" class="form-label">
-                    {{ form.full_name.label }}
-                </label>
-                {{ form.full_name }}
-                {% if form.full_name.errors %}<span class="form-row-errors">{{ form.full_name.errors }}</span>{% endif %}
-                <span class="form-row-help">
-                    Реальное имя и фамилия, либо псевдоним, если вы более известны по нему. Только имя не подойдет.
-                </span>
-            </div>
-
-            <div class="form-row">
-                <label for="{{ form.email.id_for_label }}" class="form-label">
-                    {{ form.email.label }}
-                </label>
-                {{ form.email }}
-                {% if form.email.errors %}<span class="form-row-errors">{{ form.email.errors }}</span>{% endif %}
-                <span class="form-row-help">Не будет виден никому, нужен для входа и оповещений</span>
-            </div>
-
-            <div class="form-row">
-                <label for="{{ form.country.id_for_label }}" class="form-label">
-                    {{ form.country.label }} и {{ form.city.label }}
-                </label>
-                {{ form.country }} {{ form.city }}
-                {% if form.country.errors %}<span class="form-row-errors">{{ form.country.errors }}</span>{% endif %}
-                {% if form.city.errors %}<span class="form-row-errors">{{ form.city.errors }}</span>{% endif %}
-            </div>
-
-            <div class="form-row">
-                <label for="{{ form.bio.id_for_label }}" class="form-label">
-                    {{ form.bio.label }}
-                </label>
-                {{ form.bio }}
-                {% if form.bio.errors %}
-                    <span class="form-row-errors">{{ form.bio.errors }}</span>
-                {% endif %}
-                <span class="form-row-help">
-                    🔥 <strong>Очень важное поле, без контактов мы не пускаем.</strong> Укажите ссылки на ваш телеграм, блог, инстаграм, подкаст и другие соцсети, чтобы другие члены Клуба могли с вами как-то связаться (телефон и имейл не считаются). Формат свободный. По сути это и будет карточка вашего профиля.
-                </span>
-            </div>
-
-            <div class="form-row">
-                <label for="{{ form.avatar.id_for_label }}" class="form-label">
-                    {{ form.avatar.label }}
-                </label>
-                {{ form.avatar }}
-                {% if form.avatar.errors %}<span class="form-row-errors">{{ form.avatar.errors }}</span>{% endif %}
-            </div>
-
-            <div class="block-header">👨‍💻<br>Чем занимаетесь?</div>
-
-            <div class="block-description">
-                Расскажите кто вы. Не обязательно как в трудовой книжке, просто расскажите как вы себя сами называете.
-            </div>
-
-            <div class="clearfix50"></div>
-
-            <div class="form-row">
-                <label for="{{ form.position.id_for_label }}" class="form-label">
-                    {{ form.position.label }}
-                </label>
-                {{ form.position }}
-                {% if form.position.errors %}<span class="form-row-errors">{{ form.position.errors }}</span>{% endif %}
-            </div>
-
-            <div class="form-row">
-                <label for="{{ form.company.id_for_label }}" class="form-label">
-                    {{ form.company.label }}
-                </label>
-                {{ form.company }}
-                {% if form.company.errors %}<span class="form-row-errors">{{ form.company.errors }}</span>{% endif %}
-            </div>
-
-            <div class="form-row">
-                <label for="{{ form.country.id_for_label }}" class="form-label">
-                    {{ form.referer.label }}
-                </label>
-                {{ form.referer }}
-
-                {% if form.referer.errors %}<span class="form-row-errors">{{ form.referer.errors }}</span>{% endif %}
-
-                <span class="form-row-help">
-                    Если вы узнали о Клубе от кого-то лично — напишите его имя или ссылку на профиль здесь. В противном случае оставьте пустым.
-                </span>
-            </div>
-
-            <div class="block-header">😎<br>Расскажите Клубу о себе</div>
-
-            <div class="block-description">
-                <p>
-                    Теперь основная часть — написание #intro!
-                </p>
-                <p>
-                    Расскажите в нескольких абзацах откуда вы, где работаете, чем увлекаетесь по жизни и о чем мечтаете.
-                    Неформально — мы же знакомимся, а не проводим собеседование.
-                    Представьте, что мы встретились в баре у камина, уютно сидим и хотим познакомиться друг с другом.
-                </p>
-                <p>
-                    <strong>Ваше интро станет видно всем</strong> — оно попадёт на главную и будет вашим первым постом в Клубе.
-                    Это помогает новичкам быстро влиться в коммьюнити и найти единомышленников.
-                </p>
-                <p>
-                    Вот примеры хороших интро: <a href="https://vas3k.club/intro/vas3k/" target="_blank">Вастрик</a>, <a href="https://vas3k.club/intro/lena/" target="_blank">Лена</a>, <a href="https://vas3k.club/intro/Sciannadev/" target="_blank">Анна</a>.
-                </p>
-                <p>
-                    А если пока сложно — вот чуть более подробное описание с примерами: <a href="https://vas3k.club/post/28726/" target="_blank">Как не надо писать интро</a>.
-                </p>
-            </div>
-
-            <div class="form-row form-row-intro">
-                {{ form.intro }}
-                {% if form.intro.errors %}<span class="form-row-errors">{{ form.intro.errors }}</span>{% endif %}
-                <span data-island="InputLengthCounter"
-                    data-prop-element="#{{ form.intro.id_for_label }}"
-                    data-prop-class-name="intro-form-counter"
-                    data-json-min-length="{{ form.intro.field.widget.attrs.minlength }}"
-                ></span>
-            </div>
-
-            <div class="block-description" style="text-align: left; padding-top: 0;">
-                <p>
-                    Писать о себе всегда сложно, потому вот вам подсказки:
-                </p>
-                <ul>
-                    <li>Расскажите чем вы занимаетесь и где сейчас работаете?</li>
-                    <li>Из какого вы города и как там оказались?</li>
-                    <li>Расскажите о своих хобби и привычках? Что делаете в свободное время?</li>
-                    <li>Что вы делаете на работе? Только правда, а не как в резюме</li>
-                    <li>Почему вы захотели вступить в Клуб? Как нашли нас? Есть ли уже друзья в Клубе?</li>
-                    <li>Куда бы вы поехали, если бы вам подарили полгода оплачиваемого отпуска?</li>
-                    <li>О чем вы мечтаете? Какие планы на будущее?</li>
-                    <li>Может у вас есть какие-то личные проекты?</li>
-                </ul>
-            </div>
-
-            <div class="block-header">📫<br>Как вам удобнее следить за происходящим?</div>
-
-            <div class="block-description">
-                У всех нас мало времени. Клуб — не социальная сеть, которая хочет украсть максимум вашего внимания и времени.
-                Мы сразу предлагаем выбрать удобный для вас способ оставаться в курсе новых постов и событий.
-            </div>
-
-            <div class="form-row">
-                <div class="big-radio">
-                    <div class="big-radio-item">
-                        {{ form.email_digest_type.1.tag }}
-                        <label for="{{ form.email_digest_type.1.id_for_label }}" class="big-radio-label">
-                            <i class="fab fa-telegram"></i>
-                            <span class="big-radio-title">Ежедневный дайджест</span>
-                            <span class="big-radio-description">Хочу быть в гуще событий и вкатиться в движуху!</span>
-                        </label>
-                    </div>
-                    <div class="big-radio-item">
-                        {{ form.email_digest_type.2.tag }}
-                        <label for="{{ form.email_digest_type.2.id_for_label }}" class="big-radio-label">
-                            <i class="fas fa-envelope"></i>
-                            <span class="big-radio-title">Клубный Журнал</span>
-                            <span class="big-radio-description">Хочу получать подборки лучших постов и комментов за неделю, чтобы я не пропустить ничего важного</span>
-                        </label>
-                    </div>
-                    <div class="big-radio-item">
-                        {{ form.email_digest_type.0.tag }}
-                        <label for="{{ form.email_digest_type.0.id_for_label }}" class="big-radio-label">
-                            <i class="fas fa-skull-crossbones"></i>
-                            <span class="big-radio-title">Никак</span>
-                            <span class="big-radio-description">Ничего не хочу, я просто сбоку постою и забуду про Клуб через месяц</span>
-                        </label>
-                    </div>
+            {% if form.errors %}
+                <div class="form-row-errors" role="alert">
+                    Проверьте выделенные поля. Анкета не отправлена.
+                    {{ form.non_field_errors }}
                 </div>
-                {% if form.email_digest_type.errors %}<span class="form-row-errors">{{ form.email_digest_type.errors }}</span>{% endif %}
+            {% endif %}
+
+            <div class="profile-editor">
+                <h2 id="intro-identity">🙋&nbsp;Давайте знакомиться</h2>
+                <section class="block" aria-labelledby="intro-identity">
+                    <div class="intro-identity">
+                        <div>
+                            {% include "users/widgets/profile_avatar.html" %}
+                            <label for="{{ form.avatar.id_for_label }}" class="intro-avatar-label">Загрузите аватар или фото</label>
+                            {{ form.avatar.errors }}
+                        </div>
+                        <div class="intro-fields">
+                            <div>
+                                <label for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>
+                                {{ form.full_name }}
+                                {{ form.full_name.errors }}
+                                <small>Реальное имя и фамилия, либо псевдоним, если вы более известны по нему. Только имя не подойдет.</small>
+                            </div>
+                            <div>
+                                <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+                                {{ form.email }}
+                                {{ form.email.errors }}
+                                <small>Не будет виден никому, нужен для входа и оповещений</small>
+                            </div>
+                        </div>
+                    </div>
+                    <label for="{{ form.slug.id_for_label }}">{{ form.slug.label }}
+                        <span class="intro-username">
+                            <span>@</span>{{ form.slug }}
+                        </span>
+                    </label>
+                    {{ form.slug.errors }}
+                    <small>Используется как URL вашей странички и для реплаев вам. Только латиница, циферки и чёрточки без пробелов.</small>
+
+                    <label for="{{ form.referer.id_for_label }}">{{ form.referer.label }}</label>
+                    {{ form.referer }}
+                    {{ form.referer.errors }}
+                    <small>Если вы узнали о Клубе от кого-то лично — напишите его имя или ссылку на профиль здесь. В противном случае оставьте пустым.</small>
+                </section>
+
+                <h2 id="intro-location">📍&nbsp;Где вы сейчас?</h2>
+                <section class="block" aria-labelledby="intro-location">
+                    {% profile_location form onboarding=True %}
+                </section>
+
+                <h2 id="intro-profile">📇&nbsp;Карточка вашего профиля</h2>
+                <section class="block" aria-labelledby="intro-profile">
+                    <div class="profile-editor-pair">
+                        <label>Где работаете? {{ form.company }} {{ form.company.errors }}</label>
+                        <label>Чем занимаетесь? {{ form.position }} {{ form.position.errors }}</label>
+                    </div>
+
+                    <label for="{{ form.bio.id_for_label }}"><strong>Контакты, соцсети и пара слов о себе</strong></label>
+                    {{ form.bio }}
+                    {{ form.bio.errors }}
+                    <div class="intro-tips">
+                        Формат свободный. Можно использовать Markdown. Дайте нам достаточно ссылок на себя в интернете: на ваш блог, канал, соцсети,
+                        подкаст, гитхаб, проекты и прочее, где вас можно найти.
+                        <br><br>
+                        💬 <strong>Ссылка на ваш личный Телеграм обязательна.</strong>
+                        По ней другие клубни и модераторы смогут написать вам, у нас так принято.
+                    </div>
+                </section>
             </div>
 
-           <div class="block-header">Еще способы быть в курсе 👇</div>
-
-            <div class="clearfix20"></div>
-
-            <div class="block network-block" id="main">
-                <div class="network-channels">
-                    <a href="{{ settings.TELEGRAM_CLUB_CHANNEL_URL }}" rel="noreferrer" target="_blank" class="network-channel">
-                        <span class="avatar network-channel-image" style="background-image: url('https://i.vas3k.club/1ef8c7b8404af4c0d2d9fc71bacb3e25c2e5d2f944ced3263cbe155f55ca8b7f.jpg');"></span>
-                        <span class="network-channel-name text-120">Телеграм-канал</span>
-                        <span class="network-channel-description">Лучшие посты, отобранные руками</span>
-                    </a>
-
-                    <a href="https://vas3k.club/room/bar/chat/" rel="noreferrer" target="_blank" class="network-channel">
-                        <span class="avatar network-channel-image" style="background-image: url('https://i.vas3k.club/b8c8cc57c58470a1ea7633b53e5f8014a7d9ad638169c440a3cfc6ff6a89da59.jpg');"></span>
-                        <span class="network-channel-name text-120">Вастрик Бар</span>
-                        <span class="network-channel-description">Главная флудилка Клуба, заходите когда весело</span>
-                    </a>
-
-                    <a href="{% url 'redirect_to_room_chat' 'best_comments' %}" rel="noreferrer" target="_blank" class="network-channel">
-                        <span class="avatar network-channel-image"><img src="https://i.vas3k.club/13bae2e314ac2f359c403b65f0f377756422b30727b1b83c9a1656415e04a824.jpg" alt="Лучшие комментарии"></span>
-                        <span class="network-channel-name text-120">Лучшие комментарии</span>
-                        <span class="network-channel-description">Самая мякотка из обсуждений в Клубе</span>
-                    </a>
-                </div>
-
-                <div class="clearfix20"></div>
-
-                <div class="network-channels">
-                    <a href="https://www.instagram.com/vas3k_club" rel="noreferrer" target="_blank" class="network-channel network-channel-small">
-                        <span class="avatar network-channel-image"><img src="https://i.vas3k.club/2a3f496215bc2cb6d2a22986b25abcf7ef5534e7439322c085a31059e754c31b.jpg" alt="Инстаграм"></span>
-                        <span class="network-channel-name">Инстаграм</span>
-                    </a>
-
-                    <a href="https://x.com/vas3k_club" rel="noreferrer" target="_blank" class="network-channel network-channel-small">
-                        <span class="avatar network-channel-image"><img src="https://i.vas3k.club/9d12a3d9dd99fecbc9eb7b76174ed7bcc0328989103c80439aaeb725b3c68ee7.jpg" alt="Твиттер-фид"></span>
-                        <span class="network-channel-name">Твиттер-фид</span>
-                    </a>
-
-                    <a href="https://www.youtube.com/@vas3k_club" rel="noreferrer" target="_blank" class="network-channel network-channel-small">
-                        <span class="avatar network-channel-image"><img src="https://i.vas3k.club/bcf90156a2a7b27eb73ab0b2aa8708bc9bad67b53840a9252eaf5242b5cb249c.jpg" alt="Ютюб Клуба"></span>
-                        <span class="network-channel-name">Ютюб Клуба</span>
-                    </a>
-
-                    <a href="https://bsky.app/profile/vas3k-club.bsky.social" rel="noreferrer" target="_blank" class="network-channel network-channel-small">
-                        <span class="avatar network-channel-image"><img src="https://i.vas3k.club/ea7172ad92cac98523fbfb68c068f42fdad403f52cb68e2042e531b515fc1b5f.jpg" alt="Bluesky"></span>
-                        <span class="network-channel-name">Bluesky</span>
-                    </a>
-
-                    <a href="https://www.threads.com/@vas3k_club" rel="noreferrer" target="_blank" class="network-channel network-channel-small">
-                        <span class="avatar network-channel-image"><img src="https://i.vas3k.club/8d355c41f322ecc4318cf8734c3c04a2183fb05ce74c70f88bf2483794ea3f0c.jpg" alt="Threads"></span>
-                        <span class="network-channel-name">Threads</span>
-                    </a>
-
-                    <a href="https://mastodon.social/@vas3k_club" rel="noreferrer" target="_blank" class="network-channel network-channel-small">
-                        <span class="avatar network-channel-image"><img src="https://i.vas3k.club/3d437c44ea183496d91b5df3201aad0ac64f708e1e5230727435dc962b8dddce.jpg" alt="Mastodon"></span>
-                        <span class="network-channel-name">Mastodon</span>
-                    </a>
-                </div>
-            </div>
-
-            <div class="clearfix50"></div>
-
-            <div class="block-header">🤖<br>Познакомьтесь с нашим ботом</div>
-
-            <div class="block-description">
+            <h2 id="intro-story"><label for="{{ form.intro.id_for_label }}">😎&nbsp;А теперь время #intro!</label></h2>
+            <section class="block article-editor" aria-labelledby="intro-story">
                 <p>
-                    Бот — важная часть верификации. На него завязано много фич Клуба: он присылает ответы на комментарии, через него можно отвечать и получать статистику.
-                    Лучше сразу его подключить, иначе потом забудете и пропустите всё важное.
+                    <strong>Представьте, что мы только что познакомились на вечеринке.</strong>
+                    Как бы вы представились? Что бы вы рассказали о себе? О чем вам самим было бы интересно расспросить других?
                 </p>
+                <p>
+                    Расскажите в нескольких абзацах, откуда вы, чем занимаетесь, чем увлекаетесь и о чём мечтаете.
+                    Пишите так, как говорите — мы же знакомимся!
+                </p>
+                <p>
+                    Интро станет вашим первым постом в Клубе и попадёт на главную.
+                    Так другим клубням будет проще найти с вами что-то общее и завязать разговор в комментариях.
+                </p>
+                <p>
+                    Хорошие примеры интро — <a href="https://vas3k.club/intro/vas3k/" target="_blank">Вастрик</a>, <a href="https://vas3k.club/intro/lena/" target="_blank">Лена</a>, <a href="https://vas3k.club/intro/Sciannadev/" target="_blank">Анна</a>.
+                    А вот <a href="https://vas3k.club/post/28726/" target="_blank">как не надо писать интро</a>.
+                </p>
+                <div class="compose-form-text" data-no-mentions>
+                    {{ form.intro }}
+                    <div class="form-row-errors" role="alert" hidden>Расскажите Клубу о себе.</div>
+                    {{ form.intro.errors }}
+                </div>
+                <div class="intro-tips">
+                    <strong>Мы понимаем, писать о себе всегда сложно, вот несколько идей</strong>
+                    <ul>
+                        <li>📍 В каком городе живёте и как там оказались?</li>
+                        <li>🏕️ Чем увлекаетесь? Как выглядит ваш идеальный выходной?</li>
+                        <li>💻 Где вы работаете и чем там занимаетесь, если отбросить формулировки из резюме?</li>
+                        <li>🤝 Как вы нашли Клуб и почему решили вступить? Есть ли здесь ваши друзья?</li>
+                        <li>🐇 О чём вы можете рассказывать часами, если вас вовремя не остановить?</li>
+                        <li>🪴 Чему вы сейчас учитесь просто для себя?</li>
+                        <li>🛠️ Есть ли у вас свои проекты? Расскажите о них.</li>
+                        <li>📚 Какая книга, фильм или игра сильно на вас повлияли?</li>
+                        <li>🌍 Куда бы вы поехали, если бы вам подарили полгода оплачиваемого отпуска?</li>
+                        <li>💭 О чём мечтаете? Что давно хотите попробовать, но всё никак не решаетесь?</li>
+                        <li>🍻 За каким занятием вы бы с удовольствием провели вечер с другими клубнями?</li>
+                    </ul>
+                </div>
+            </section>
 
-                <a href="{{ settings.TELEGRAM_BOT_URL }}?start={{ me.secret_hash }}" target="_blank" class="button button-blue intro-bot-button">
-                    <img class="intro-bot-button-image" src="https://i.vas3k.club/09159d03d577dc178a70fdefcc33584e04e0bbf37aada4c1c812fe1bd75f240f.jpg" alt="">
-                    <span>🤝 Привязать бота 🤝</span>
-                </a>
-            </div>
+            <h2 id="intro-digest">📫&nbsp;Как вам удобнее следить за происходящим?</h2>
+            <section class="block profile-editor" aria-labelledby="intro-digest">
+                <p>
+                    Клуб — не социальная сеть, которая хочет украсть максимум вашего внимания и времени.
+                    Мы сразу предлагаем выбрать удобный для вас способ оставаться в курсе новых постов и событий.
+                </p>
+                {% include "users/widgets/digest_options.html" with field=form.email_digest_type only %}
+            </section>
 
-            <div class="clearfix100"></div>
-            <div class="clearfix100"></div>
+            <h2 id="intro-bot">🤖&nbsp;Познакомьтесь с нашим ботом</h2>
+            {% include "users/widgets/club_bot.html" with account=me bot_url=settings.TELEGRAM_BOT_URL onboarding=True only %}
 
-            <div class="form-row form-row-checkbox" style="padding-bottom: 0;">
-                <label for="{{ form.privacy_policy_accepted.id_for_label }}" class="form-label">
+            <h2 id="intro-social">Еще способы быть в курсе&nbsp;👇</h2>
+            <section class="block" aria-labelledby="intro-social">
+                {% include "users/widgets/club_channels.html" with settings=settings only %}
+            </section>
+
+            <div class="block intro-submit">
+                <label>
                     {{ form.privacy_policy_accepted }}
-                      &larr; я даю согласие на обработку моих персональных данных, использование куков и других вещей, без которых современный интернет вообще не будет работать
+                    <span>&larr; я даю согласие на обработку моих персональных данных, использование куков и других вещей, без которых современный интернет вообще не будет работать</span>
                 </label>
-                {% if form.privacy_policy_accepted.errors %}<span class="form-row-errors">{{ form.privacy_policy_accepted.errors }}</span>{% endif %}
+                {{ form.privacy_policy_accepted.errors }}
+                <button type="submit" class="button button-red button-big">Отправить на ревью</button>
             </div>
-
-            <button type="submit" class="button button-red button-big">Отправить на ревью</button>
         </form>
     </div>
 {% endblock %}

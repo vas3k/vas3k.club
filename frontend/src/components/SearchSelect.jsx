@@ -15,6 +15,7 @@ export default function SearchSelect({
     multiple = false,
     maxItems = 10,
     hint = "",
+    emptyMessage = "Ничего не найдено",
     error = "",
     loading = false,
 }) {
@@ -22,6 +23,7 @@ export default function SearchSelect({
     const trigger = useRef(null);
     const values = multiple ? selected : selected ? [selected] : [];
     const full = multiple && values.length >= maxItems;
+    const message = error || hint || (!loading && !items.length && emptyMessage);
 
     return (
         <div className="search-select">
@@ -64,6 +66,8 @@ export default function SearchSelect({
                                 <ComboboxInput
                                     ref={input}
                                     id={id}
+                                    aria-label={label}
+                                    aria-describedby={open && message ? id + "-hint" : undefined}
                                     type="text"
                                     autoComplete="off"
                                     autoCapitalize="none"
@@ -83,6 +87,7 @@ export default function SearchSelect({
                                     <button
                                         type="button"
                                         className="search-select-clear"
+                                        aria-label="Очистить выбор"
                                         onClick={() => {
                                             onChange(null);
                                             onQueryChange("");
@@ -95,10 +100,7 @@ export default function SearchSelect({
                                 {loading && <span className="search-select-loading" role="status" />}
                             </div>
                         </div>
-                        <ComboboxOptions
-                            className={`search-select-options${!items.length && (hint || loading || error) ? " search-select-options-empty" : ""}`}
-                            modal={false}
-                        >
+                        <ComboboxOptions className="search-select-options" modal={false}>
                             {items.map((item) => (
                                 <ComboboxOption
                                     key={item.value}
@@ -118,18 +120,15 @@ export default function SearchSelect({
                                     </span>
                                 </ComboboxOption>
                             ))}
-                            {!items.length && !hint && !loading && !error && (
-                                <div className="search-select-empty">Ничего не найдено</div>
+                            {message && (
+                                <div id={`${id}-hint`} className="search-select-hint" role={error ? "alert" : undefined}>
+                                    {message}
+                                </div>
                             )}
                         </ComboboxOptions>
                     </>
                 )}
             </Combobox>
-            {(hint || error) && (
-                <div id={`${id}-hint`} className="search-select-hint" role={error ? "alert" : undefined}>
-                    {error || hint}
-                </div>
-            )}
         </div>
     );
 }

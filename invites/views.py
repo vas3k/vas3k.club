@@ -123,12 +123,13 @@ def activate_invite(request, invite_code):
         ipaddress=parse_ip_address(request),
         useragent=parse_useragent(request),
     )
-    async_task(send_auth_email, user, code)
+    goto = reverse("show_invite", args=[invite_code])
+    async_task(send_auth_email, user, code, goto=goto)
     async_task(notify_user_auth, user, code)
 
     return render(request, "auth/email.html", {
         "email": user.email,
-        "goto": reverse("show_invite", kwargs={"invite_code": invite_code}),
+        "goto": goto,
     })
 
 

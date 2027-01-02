@@ -4,7 +4,3 @@ class PaymentException(Exception):
 
 class PaymentNotFound(PaymentException):
     pass
-
-
-class PaymentAlreadyFinalized(PaymentException):
-    pass

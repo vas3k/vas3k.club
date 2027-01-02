@@ -1,0 +1,9 @@
+{% load react %}
+
+<div class="profile-editor-photo">
+    {% react "UserAvatarInput" input_id=form.avatar.id_for_label current_avatar=form.instance.get_avatar %}
+    {{ form.avatar }}
+    {% with pending=form.pending_avatar %}
+        {% if pending %}<input type="hidden" name="pending_avatar" value="{{ pending }}">{% endif %}
+    {% endwith %}
+</div>

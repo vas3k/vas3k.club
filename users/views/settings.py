@@ -17,6 +17,8 @@ from authn.models.session import Session
 from common.request import browser_from_useragent
 from gdpr.archive import generate_data_archive
 from gdpr.models import DataRequests
+from map.models import Geo
+from posts.models.post import Post
 from search.models import SearchIndex
 from users.forms.profile import ProfileEditForm, NotificationsEditForm
 from users.models.user import User
@@ -47,8 +49,16 @@ def edit_profile(request, user_slug):
     if request.method == "POST":
         form = ProfileEditForm(request.POST, request.FILES, instance=user)
         if form.is_valid():
-            user = form.save(commit=False)
-            user.save()
+            with transaction.atomic():
+                user = form.save()
+
+                if not user.geo and ("city" in form.changed_data or "country" in form.changed_data):
+                    Geo.update_for_user(user)
+
+                if "profile_publicity_level" in form.changed_data:
+                    Post.objects.filter(author=user, type=Post.TYPE_INTRO).update(
+                        is_public=user.profile_publicity_level == User.PUBLICITY_LEVEL_PUBLIC,
+                    )
 
             SearchIndex.update_user_index(user)
     else:
@@ -112,17 +122,19 @@ def edit_payments(request, user_slug):
         .order_by("-membership_expires_at")[:64]
 
     subscriptions = []
+
     if user.stripe_id:
         try:
             stripe_subscriptions = stripe.Subscription.list(customer=user.stripe_id, limit=100)
             subscriptions = [dict(
                 id=s["id"],
                 next_charge_at=datetime.utcfromtimestamp(s["current_period_end"]),
-                amount=int(s["plan"]["amount"] / 100),
+                amount=s["plan"]["amount"] / 100,
+                cancel_at_period_end=s.get("cancel_at_period_end"),
                 interval=s["plan"]["interval"],
             ) for s in stripe_subscriptions["data"]]
-        except (stripe.error.InvalidRequestError, stripe.error.AuthenticationError):
-            subscriptions = []
+        except stripe.StripeError:
+            subscriptions = None
 
     return render(request, "users/edit/payments.html", {
         "user": user,

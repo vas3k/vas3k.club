@@ -29,6 +29,9 @@ export async function mountIslands(root = document) {
                 }
                 if (!props.label) props.label = element.textContent.trim();
                 const { default: Component } = await load();
+                for (const field of element.querySelectorAll("[data-initial-prop]")) {
+                    props[field.dataset.initialProp] = field.value;
+                }
                 const reactRoot = createRoot(element);
                 roots.set(element, reactRoot);
                 flushSync(() => reactRoot.render(createElement(Component, props)));

@@ -89,7 +89,6 @@
                         <div class="form-row-errors" role="alert" hidden>Добавь текст поста.</div>
                         {{ form.text.errors }}
                     </div>
-                    {% block after_text %}{% endblock %}
                 </div>
             </div>
 
@@ -127,7 +126,7 @@
                     <div class="post-option-body">
                         <label for="{{ form.collectible_tag_code.id_for_label }}">
                             Коллекционный тег объединяет посты на одну тему. По нему читатели найдут похожие посты,
-                            а подписчики тега получат уведомление о публикации.
+                            а подписчики тега получат уведомление о публикации. Для поиска введите минимум 3 символа.
                         </label>
                         {% react "TagSelect" initial_value=form.collectible_tag_code.value|default_if_none:"" id=form.collectible_tag_code.html_name search_url="/search/tags.json?group=collectible&prefix=" %}
                         {{ form.collectible_tag_code.errors }}

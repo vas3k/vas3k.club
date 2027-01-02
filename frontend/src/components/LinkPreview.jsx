@@ -15,8 +15,8 @@ function previewUrl(value) {
     return api + "/metadata?url=" + encodeURIComponent(url.href);
 }
 
-export default function LinkPreview({ inputId, titleId }) {
-    const [preview, setPreview] = useState(null);
+export default function LinkPreview({ inputId, titleId, mode, initialPreview }) {
+    const [preview, setPreview] = useState(initialPreview);
 
     useEffect(() => {
         const input = document.getElementById(inputId);
@@ -55,11 +55,11 @@ export default function LinkPreview({ inputId, titleId }) {
                     if (!response.ok) throw new Error();
                     const { title: name, description, image } = await response.json();
                     if (signal.aborted) return;
-                    const fields = [name, description, image?.url].filter(Boolean);
-                    if (!fields.length || fields.some(field => typeof field !== "string")) throw new Error();
+                    const values = [name, description, image?.url].filter(Boolean);
+                    if (!values.length || values.some(field => typeof field !== "string")) throw new Error();
 
-                    setPreview({ title: name, description, image: image?.url || null });
-                    if (name && title.value === previousTitle) {
+                    setPreview({ title: name, description, image: image?.url?.replaceAll("&amp;", "&") });
+                    if (name && title.value === previousTitle && (mode !== "edit" || !previousTitle)) {
                         setTitle(name.replace(/\s+/g, " ").trim().slice(0, title.maxLength));
                     }
                 } catch {
@@ -73,7 +73,7 @@ export default function LinkPreview({ inputId, titleId }) {
             input.removeEventListener("input", update);
             cancel();
         };
-    }, [inputId, titleId]);
+    }, [inputId, titleId, mode]);
 
     if (!preview) return null;
     if (preview.error) return <p role="status">Не удалось загрузить превью. Ссылку всё равно можно опубликовать.</p>;
@@ -81,7 +81,10 @@ export default function LinkPreview({ inputId, titleId }) {
     const image = preview.image;
     return (
         <div className="link-preview">
-            {image && <img src={api + "/cors-proxy?url=" + encodeURIComponent(image.replaceAll("&amp;", "&"))}
+            <input type="hidden" name="preview_title" value={preview.title || ""} />
+            <input type="hidden" name="preview_description" value={preview.description || ""} />
+            <input type="hidden" name="preview_image" value={image || ""} />
+            {image && <img src={api + "/cors-proxy?url=" + encodeURIComponent(image)}
                 alt="" referrerPolicy="no-referrer" onError={event => event.currentTarget.hidden = true} />}
             {preview.title && <strong>{preview.title}</strong>}
             {preview.description && <p>{preview.description}</p>}

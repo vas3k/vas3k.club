@@ -1,0 +1,13 @@
+{% load react %}
+{% url "people" as people_url %}
+{% react_props country_flags=country_flags cities=cities default_pin=default_pin people_url=people_url onboarding=onboarding as props %}
+<div data-island="ProfileLocation" data-props="{{ props }}">
+    <div class="profile-editor-pair profile-location">
+        <label>Страна {{ form.country }}</label>
+        <label>Город {{ form.city }}</label>
+    </div>
+</div>
+{{ form.country.errors }}
+{{ form.city.errors }}
+{{ form.latitude.errors }}
+{{ form.longitude.errors }}

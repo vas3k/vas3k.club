@@ -7,6 +7,7 @@ from django.conf import settings
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
+from authn.models.openid import OAuth2App, OAuth2Token
 from club.exceptions import NotFound
 from debug.utils_for_tests import create_approved_user, login
 from notifications.helpers import generate_notification_token
@@ -103,8 +104,12 @@ class TestNotificationViews(TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
-    def test_link_telegram_persists_id_and_clears_cache_key(self):
-        login(self.client, self.user)
+    def test_link_telegram_requires_session_cookie_and_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        login(client, self.user)
+        client.get(reverse("edit_bot", args=[self.user.slug]))
+        csrf = client.cookies[settings.CSRF_COOKIE_NAME].value
+        url = reverse("link_telegram")
         payload = {
             "id": "123456",
             "username": "teleuser",
@@ -113,16 +118,53 @@ class TestNotificationViews(TestCase):
         }
         payload["hash"] = _telegram_hash(payload, settings.TELEGRAM_TOKEN)
 
-        response = self.client.post(
-            reverse("link_telegram"),
-            data=json.dumps(payload),
-            content_type="application/json",
-        )
+        rejected = client.post(url, payload, content_type="application/json")
+        self.assertEqual(rejected.status_code, 403)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.telegram_id)
 
+        cookie = client.cookies.pop("token")
+        response = client.post(
+            url, payload, content_type="application/json", headers={"X-CSRFToken": csrf},
+            query_params={"token": cookie.value},
+        )
+        self.assertEqual(response.json()["error"]["code"], "api-access-denied")
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.telegram_id)
+
+        client.cookies["token"] = cookie.value
+        response = client.post(url, payload, content_type="application/json", headers={"X-CSRFToken": csrf})
         self.assertEqual(response.status_code, 200)
         self.user.refresh_from_db()
         self.assertEqual(self.user.telegram_id, "123456")
         self.assertEqual(self.user.telegram_data["username"], "teleuser")
+
+    def test_link_telegram_rejects_app_tokens_even_with_a_session(self):
+        client = Client(enforce_csrf_checks=True)
+        self.user.telegram_id = "111"
+        self.user.telegram_data = {"id": "111"}
+        self.user.save()
+        app = OAuth2App.objects.create(name="Test client", owner=self.user, scope="openid")
+        token = OAuth2Token.objects.create(
+            user=self.user, client_id=app.client_id, token_type="Bearer", scope="openid",
+            access_token="test-access", refresh_token="test-refresh", expires_in=3600,
+        )
+        payload = {"id": "222"}
+        payload["hash"] = _telegram_hash(payload, settings.TELEGRAM_TOKEN)
+
+        for session in (False, True):
+            if session:
+                login(client, self.user)
+
+            for headers in ({"Authorization": f"Bearer {token.access_token}"}, {"X-Service-Token": app.service_token}):
+                with self.subTest(session=session, header=next(iter(headers))):
+                    response = client.post(
+                        reverse("link_telegram"), payload, content_type="application/json", headers=headers,
+                    )
+                    self.assertEqual(response.json()["error"]["code"], "api-access-denied")
+                    self.user.refresh_from_db()
+                    self.assertEqual(self.user.telegram_id, "111")
+                    self.assertEqual(self.user.telegram_data, {"id": "111"})
 
     def test_link_telegram_invalid_signature_is_forbidden(self):
         login(self.client, self.user)

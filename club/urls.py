@@ -32,7 +32,7 @@ from notifications.api import link_telegram
 from notifications.webhooks import webhook_event
 from payments.views.common import membership_expired
 from invites.api import api_gift_invite_link
-from payments.views.stripe import pay, done, stripe_webhook, stop_subscription
+from payments.views.stripe import pay, done, stripe_webhook, stop_subscription, stripe_portal
 from posts.api import md_show_post, api_show_post, json_feed
 from posts.models.post import Post
 from posts.rss import NewPostsRss
@@ -49,7 +49,7 @@ from search.views import search
 from tickets.views import stripe_ticket_sale_webhook
 
 from users.api import api_profile, api_profile_by_telegram_id, api_profile_tags, api_profile_achievements, \
-    api_profile_badges, api_profile_badge, api_users, api_friend, toggle_tag, api_wrapped
+    api_profile_badges, api_users, api_friend, toggle_tag, api_wrapped
 from users.views.delete_account import request_delete_account, confirm_delete_account
 from users.views.friends import friends
 from users.views.messages import on_review, rejected, banned
@@ -95,6 +95,7 @@ urlpatterns = [
     path("rubles/", rubles, name="rubles"),
     path("monies/membership_expired/", membership_expired, name="membership_expired"),
     path("monies/subscription/<str:subscription_id>/stop/", stop_subscription, name="stop_subscription"),
+    path("monies/stripe/portal/", stripe_portal, name="stripe_portal"),
     path("monies/stripe/webhook/", stripe_webhook, name="stripe_webhook"),
     path("monies/stripe/webhook_tickets/", stripe_ticket_sale_webhook, name="stripe_tickets_webhook"),
     path("monies/yookassa/webhook/", yookassa_webhook, name="yookassa_webhook"),
@@ -107,7 +108,6 @@ urlpatterns = [
     path("user/<slug:user_slug>/tags.json", api_profile_tags, name="api_profile_tags"),
     path("user/<slug:user_slug>/achievements.json", api_profile_achievements, name="api_profile_achievements"),
     path("user/<slug:user_slug>/badges.json", api_profile_badges, name="api_profile_badges"),
-    path("user/<slug:user_slug>.badge.html", api_profile_badge, name="api_profile_badge"),
     path("user/<slug:user_slug>/comments/", profile_comments, name="profile_comments"),
     path("user/<slug:user_slug>/posts/", profile_posts, name="profile_posts"),
     path("user/<slug:user_slug>/badges/", profile_badges, name="profile_badges"),

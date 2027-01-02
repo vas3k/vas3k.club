@@ -1,14 +1,9 @@
 {% extends "posts/compose/editor.html" %}
-{% load react %}
 
 {% block format %}🙋 Интро{% endblock %}
 
 {% block title %}
     Редактируем интро — {{ block.super }}
-{% endblock %}
-
-{% block after_text %}
-    {% react "InputLengthCounter" element="#"|add:form.text.id_for_label class_name="intro-form-counter" min_length=form.text.field.widget.attrs.minlength %}
 {% endblock %}
 
 {% block publication %}

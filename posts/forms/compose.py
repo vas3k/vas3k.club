@@ -10,8 +10,8 @@ from django.core.validators import MinLengthValidator
 from django.utils.dates import MONTHS
 from slugify import slugify_filename
 
+from common.embeds import parse_embed_url
 from common.regexp import EMOJI_RE
-from common.url_metadata_parser import parse_url_preview
 from posts.models.post import Post
 from common.forms import ImageUploadField
 from rooms.models import Room
@@ -127,8 +127,8 @@ class IntroForm(forms.ModelForm):
         min_length=600,
         widget=forms.Textarea(
             attrs={
-                "minlength": 600,
-                "maxlength": 500000,
+                "data-counter": "",
+                "data-validate-length": "",
                 "class": "markdown-editor-full",
             }
         ),
@@ -217,6 +217,11 @@ class PostTextForm(CoauthoredPostForm):
 
 
 class PostLinkForm(AbstractPostForm):
+    preview = None
+    preview_title = forms.CharField(required=False, widget=forms.HiddenInput)
+    preview_description = forms.CharField(required=False, widget=forms.HiddenInput)
+    preview_image = forms.CharField(required=False, widget=forms.HiddenInput)
+
     url = forms.URLField(
         label="Ссылка",
         required=True,
@@ -258,21 +263,34 @@ class PostLinkForm(AbstractPostForm):
         ]
 
     def clean(self):
-        cleaned_data = super().clean()
+        data = super().clean()
+
+        if "url" not in self.changed_data:
+            return data
+
+        preview = {}
+        image = data.get("preview_image", "")
+
+        if data.get("preview_title"):
+            preview["title"] = data["preview_title"][:512]
+        if data.get("preview_description"):
+            preview["description"] = data["preview_description"][:2048]
+        if len(image) <= 2048 and parse_embed_url(image):
+            preview["image"] = image
 
         if self.errors:
-            return cleaned_data
+            self.preview = preview or None
+            return data
 
-        parsed_url = parse_url_preview(cleaned_data["url"])
-        if parsed_url:
-            self.instance.metadata = {
-                **(self.instance.metadata or {}),
-                **parsed_url._asdict()
-            }
-            self.instance.url = parsed_url.url
-            self.instance.image = parsed_url.favicon
+        # Replacing the URL invalidates the old preview, but not other post metadata.
+        metadata = dict(self.instance.metadata or {})
 
-        return cleaned_data
+        for key in ("url", "domain", "title", "favicon", "summary", "image", "description"):
+            metadata.pop(key, None)
+
+        self.instance.image = None
+        self.instance.metadata = {**metadata, **preview}
+        return data
 
 
 class PostQuestionForm(AbstractPostForm):
@@ -483,6 +501,8 @@ class PostEventForm(CoauthoredPostForm):
 
 
 class PostProjectForm(CoauthoredPostForm):
+    MIN_TEXT_LENGTH = 1500
+
     title = forms.CharField(
         label="Название проекта",
         required=True,
@@ -517,6 +537,8 @@ class PostProjectForm(CoauthoredPostForm):
             attrs={
                 "maxlength": 500000,
                 "class": "markdown-editor-full",
+                "data-counter": MIN_TEXT_LENGTH,
+                "data-counter-label": "Для публикации ",
                 "placeholder": "Расскажите подробности о вашем проекте!"
                                "\n- В чем его суть и как он помогает людям?"
                                "\n- Как появилась идея?"
@@ -540,7 +562,7 @@ class PostProjectForm(CoauthoredPostForm):
         text = self.cleaned_data["text"]
 
         if self.data.get("action") == "publish" or not self.instance.is_draft:
-            MinLengthValidator(1500)(text)
+            MinLengthValidator(self.MIN_TEXT_LENGTH)(text)
 
         return text
 

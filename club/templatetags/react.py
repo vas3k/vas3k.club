@@ -8,17 +8,22 @@ register = template.Library()
 
 
 @register.simple_tag
-def react(component_name, **props):
+def react_props(**props):
     converted_props = {}
 
     for key, value in props.items():
         first, *rest = key.split("_")
         converted_props[first + "".join(word.capitalize() for word in rest)] = value
 
+    return json.dumps(converted_props, cls=DjangoJSONEncoder)
+
+
+@register.simple_tag
+def react(component_name, **props):
     return format_html(
         '<div data-island="{}" data-props="{}"></div>',
         component_name,
-        json.dumps(converted_props, cls=DjangoJSONEncoder),
+        react_props(**props),
     )
 
 

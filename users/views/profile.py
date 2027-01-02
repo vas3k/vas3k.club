@@ -25,6 +25,12 @@ def profile_page(view):
         if user_slug == "me" and request.me:
             return redirect(view.__name__, request.me.slug, permanent=False)
 
+        if request.me:
+            access_denied = check_user_permissions(request)
+
+            if access_denied:
+                return access_denied
+
         user = get_object_or_404(User, slug=user_slug)
 
         if not user.can_view(request.me):
@@ -69,11 +75,6 @@ def profile(request, user):
 
         if is_safe_url(goto):
             return redirect(goto)
-
-        access_denied = check_user_permissions(request)
-
-        if access_denied:
-            return access_denied
 
     tags = Tag.objects.filter(is_visible=True).exclude(group=Tag.GROUP_COLLECTIBLE)
     user_tags = list(UserTag.objects.filter(user=user).select_related("tag"))

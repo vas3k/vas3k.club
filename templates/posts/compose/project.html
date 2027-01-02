@@ -10,8 +10,6 @@
     {% endif %}
 {% endblock %}
 
-{% load react %}
-
 {% block title_prefix %}<span>Проект:</span>{% endblock %}
 
 {% block description_title %}Описание проекта{% endblock %}
@@ -28,10 +26,6 @@
         {{ form.image }}
     </label>
     {{ form.image.errors }}
-{% endblock %}
-
-{% block after_text %}
-    {% react "InputLengthCounter" element="#"|add:form.text.id_for_label class_name="intro-form-counter" label="Для публикации " min_length=1500 %}
 {% endblock %}
 
 {% block guidance %}

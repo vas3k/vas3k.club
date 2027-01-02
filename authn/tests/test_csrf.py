@@ -68,6 +68,7 @@ class TestCsrf(TestCase):
         self.assertRedirects(self.client.post(url, data), reverse("on_review"))
         self.user.refresh_from_db()
         self.assertEqual(self.user.moderation_status, User.MODERATION_STATUS_ON_REVIEW)
+        self.assertFalse(self.user.geo.get("precise"))
         self.assertEqual(Post.get_user_intro(self.user).visibility, Post.VISIBILITY_DRAFT)
         enqueue.assert_called_once()
 

@@ -1,6 +1,6 @@
 from django.core.management import CommandError, call_command
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 
 from authn.decorators.api import api
@@ -50,12 +50,6 @@ def api_users(request):
 
     users = User.registered_members().filter(slug__in=slugs, deleted_at__isnull=True)
     return {"users": [user.to_dict(compact=True) for user in users]}
-
-
-@api(require_auth=True)
-def api_profile_badge(request, user_slug):
-    user = api_profile_user(request, user_slug)
-    return render(request, "users/badge.html", {"user": user})
 
 
 @api(require_auth=True)

@@ -1,0 +1,27 @@
+<div class="big-radio digest-options" role="radiogroup" aria-label="{{ field.label }}">
+    <div class="big-radio-item">
+        {{ field.1.tag }}
+        <label for="{{ field.1.id_for_label }}" class="big-radio-label">
+            <i class="fab fa-telegram"></i>
+            <span class="big-radio-title">Ежедневный дайджест</span>
+            <span class="big-radio-description">Хочу быть в гуще событий и вкатиться в движуху!</span>
+        </label>
+    </div>
+    <div class="big-radio-item">
+        {{ field.2.tag }}
+        <label for="{{ field.2.id_for_label }}" class="big-radio-label">
+            <i class="fas fa-envelope"></i>
+            <span class="big-radio-title">Клубный Журнал</span>
+            <span class="big-radio-description">Хочу получать подборки лучших постов и комментов за неделю, чтобы не пропустить ничего важного</span>
+        </label>
+    </div>
+    <div class="big-radio-item">
+        {{ field.0.tag }}
+        <label for="{{ field.0.id_for_label }}" class="big-radio-label">
+            <i class="fas fa-skull-crossbones"></i>
+            <span class="big-radio-title">Никак</span>
+            <span class="big-radio-description">Ничего не хочу, я просто сбоку постою и забуду про Клуб через месяц</span>
+        </label>
+    </div>
+</div>
+{{ field.errors }}

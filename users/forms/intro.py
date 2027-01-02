@@ -2,21 +2,19 @@ import re
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.forms import ModelForm
 
-from common.data.countries import COUNTRIES
+from users.forms.profile import ProfileFields
 from users.models.user import User
-from common.forms import ImageUploadField
 
 
-class UserInitialIntroForm(ModelForm):
+class UserInitialIntroForm(ProfileFields):
     slug = forms.CharField(
         label="Никнейм",
         required=True,
         max_length=32,
         min_length=3,
         widget=forms.TextInput(attrs={
-            "pattern": "[A-Za-z0-9_-]+",
+            "pattern": r"[A-Za-z0-9_\-]+",
             "minlength": 3,
         }),
     )
@@ -25,54 +23,16 @@ class UserInitialIntroForm(ModelForm):
         required=True,
         max_length=128
     )
-    email = forms.EmailField(
-        label="E-mail",
-        required=True
-    )
-    avatar = ImageUploadField(
-        label="Аватар или фото",
-        required=False,
-        resize=(512, 512),
-        convert_to="jpg",
-    )
-    city = forms.CharField(
-        label="город",
-        required=True,
-        max_length=120
-    )
-    country = forms.ChoiceField(
-        label="Страна",
-        choices=COUNTRIES,
-        required=True
-    )
-    bio = forms.CharField(
-        label="Контакты, соцсети и краткое био",
-        required=True,
-        max_length=1024,
-        widget=forms.Textarea(attrs={"maxlength": 1024}),
-    )
-    company = forms.CharField(
-        label="Компания",
-        required=True,
-        max_length=128
-    )
-    position = forms.CharField(
-        label="Должность или что вы делаете",
-        required=True,
-        max_length=128
-    )
-    referer = forms.CharField(
-        label="Кто рассказал вам про Клуб?",
-        required=False,
-        max_length=128,
-    )
     intro = forms.CharField(
         label="#intro",
         required=True,
+        min_length=600,
+        max_length=10000,
         widget=forms.Textarea(
             attrs={
-                "maxlength": 10000,
-                "minlength": 600,
+                "class": "markdown-editor-full",
+                "data-counter": "",
+                "data-validate-length": "",
                 "placeholder": "Расскажите Клубу о себе...",
             }
         ),
@@ -88,9 +48,9 @@ class UserInitialIntroForm(ModelForm):
         label="Даю согласие на обработку своих персональных данных", required=True
     )
 
-
     class Meta:
         model = User
+        labels = {"email": "E-mail"}
         fields = [
             "slug",
             "full_name",
@@ -104,6 +64,17 @@ class UserInitialIntroForm(ModelForm):
             "referer",
             "email_digest_type",
         ]
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].lower()
+
+        if email == self.instance.email:
+            return email
+
+        if User.objects.filter(email__iexact=email).exclude(id=self.instance.id).exists():
+            raise ValidationError("Пользователь с такой почтой уже существует.")
+
+        return email
 
     def clean_slug(self):
         slug = self.cleaned_data["slug"]

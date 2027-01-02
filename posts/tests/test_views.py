@@ -1,7 +1,9 @@
 import itertools
+import json
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
 from django.conf import settings
 from django.urls import reverse
 from django.test import TestCase
@@ -9,6 +11,7 @@ from django.test import TestCase
 from debug.helpers import HelperClient
 from users.models.user import User
 from posts.models.post import Post
+from posts.templatetags.posts import link_icon, link_summary
 from posts.forms.compose import PostLinkForm, PostRequestForm, PostTextForm
 from rooms.models import Room
 from tags.models import Tag
@@ -167,15 +170,73 @@ class TestPostViews(TestCase):
             post.refresh_from_db()
             self.assertEqual(post.coauthors, expected)
 
-    @patch("posts.forms.compose.parse_url_preview", return_value=None)
-    def test_link_preview_waits_for_valid_fields(self, preview):
-        data = {"url": "https://example.org/", "text": "Summary", "is_public": "False"}
-        self.assertIn("title", PostLinkForm(data).errors)
-        preview.assert_not_called()
+    def test_link_validation_error_restores_preview_only_for_links(self):
+        client = self._authorized_client(self.user)
+        data = {"url": "https://example.org/", "preview_title": "Original", "preview_image": "invalid"}
+        response = client.post(reverse("compose_type", args=[Post.TYPE_LINK]), data)
+        self.assertIn("title", response.context["form"].errors)
+        island = BeautifulSoup(response.content, "html.parser").select_one('[data-island="LinkPreview"]')
+        self.assertEqual(json.loads(island["data-props"])["initialPreview"], {"title": "Original"})
 
-        form = PostLinkForm({**data, "title": "Title"})
+        project = client.get(reverse("compose_type", args=[Post.TYPE_PROJECT]))
+        self.assertNotContains(project, 'data-island="LinkPreview"')
+
+    @patch("requests.sessions.Session.request", side_effect=AssertionError("Unexpected HTTP request"))
+    def test_link_saves_browser_preview_without_fetching(self, request):
+        form = PostLinkForm({
+            "url": "https://example.org/article", "title": "My title", "text": "Summary", "is_public": "False",
+            "preview_title": "Original <title>", "preview_description": "Description",
+            "preview_image": "https://example.org/cover.jpg",
+        })
         self.assertTrue(form.is_valid(), form.errors)
-        preview.assert_called_once_with(data["url"])
+        post = form.save(commit=False)
+        post.type = Post.TYPE_LINK
+        post.author = self.user
+        post.save()
+        post.refresh_from_db()
+        self.assertEqual(post.title, "My title")
+        self.assertEqual(post.metadata, {
+            "title": "Original <title>", "description": "Description", "image": "https://example.org/cover.jpg",
+        })
+        html = link_summary(post)
+        self.assertIn("Original &lt;title&gt;", html)
+        self.assertIn("https://example.org/cover.jpg", html)
+        request.assert_not_called()
+
+    def test_link_edit_preserves_legacy_preview_until_url_changes(self):
+        metadata = {
+            "url": "https://old.example.org/", "title": "Original", "image": "https://old.example.org/img",
+            "favicon": "https://old.example.org/icon.ico", "domain": "old.example.org",
+            "description": "Old", "summary": "Old summary", "other": 42,
+        }
+        post = self.creator.create_post(
+            type=Post.TYPE_LINK, url=metadata["url"], image=metadata["favicon"], metadata=metadata,
+        )
+        data = {"url": post.url, "title": "New title", "text": "Summary", "is_public": "False"}
+        form = PostLinkForm(data, instance=post)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        post.refresh_from_db()
+        self.assertEqual(post.metadata, metadata)
+        self.assertIn(metadata["favicon"], link_icon(post))
+        self.assertIn(metadata["image"], link_summary(post))
+
+        form = PostLinkForm({**data, "url": "https://example.org/new"}, instance=post)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        post.refresh_from_db()
+        self.assertEqual(post.metadata, {"other": 42})
+        self.assertIsNone(post.image)
+        self.assertIn("New title", link_summary(post))
+
+    def test_link_ignores_invalid_optional_image_and_unrelated_fields(self):
+        form = PostLinkForm({
+            "url": "https://example.org/", "title": "Title", "text": "Summary", "is_public": "False",
+            "preview_image": "data:text/html,invalid", "preview_title": "a" * 600,
+            "metadata": '{"other": true}',
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save(commit=False).metadata, {"title": "a" * 512})
 
     def test_edit_public_request_makes_it_members_only(self):
         post = self.creator.create_post(type=Post.TYPE_REQUEST, is_public=True)

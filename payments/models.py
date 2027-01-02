@@ -3,7 +3,6 @@ from uuid import uuid4
 
 from django.db import models
 
-from payments.exceptions import PaymentNotFound, PaymentAlreadyFinalized
 from users.models.user import User
 
 
@@ -19,7 +18,7 @@ class Payment(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
 
-    reference = models.CharField(max_length=256, db_index=True)
+    reference = models.CharField(max_length=256, unique=True)
     user = models.ForeignKey(User, related_name="payments", null=True, on_delete=models.SET_NULL, db_index=True)
     product_code = models.CharField(max_length=64)
 
@@ -45,23 +44,20 @@ class Payment(models.Model):
 
     @classmethod
     def get(cls, reference):
-        return Payment.objects.filter(reference=reference).first()
+        return cls.objects.filter(reference=reference).first()
 
     @classmethod
-    def finish(cls, reference, status=STATUS_SUCCESS, data=None):
-        payment = Payment.get(reference)
-        if not payment:
-            raise PaymentNotFound()
-
-        if payment.status != cls.STATUS_STARTED and status == cls.STATUS_SUCCESS:
-            raise PaymentAlreadyFinalized()
-
-        payment.status = status
-        if data:
-            payment.data = json.dumps(data)
-        payment.save()
-
-        return payment
+    def get_or_create_success(cls, reference, user, product, data):
+        return cls.objects.get_or_create(
+            reference=reference,
+            defaults={
+                "user": user,
+                "product_code": product["code"],
+                "amount": product.get("amount") or 0.0,
+                "status": cls.STATUS_SUCCESS,
+                "data": json.dumps(data),
+            },
+        )
 
     @classmethod
     def for_user(cls, user):

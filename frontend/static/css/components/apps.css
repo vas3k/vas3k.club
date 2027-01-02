@@ -1,6 +1,62 @@
 .apps-list {
-    padding: 20px 0;
+    display: grid;
+    gap: 15px;
+    margin-bottom: 25px;
 }
+
+    .apps-list-item {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: clamp(15px, 3vw, 24px);
+        border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+        border-radius: var(--block-border-radius);
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        font-size: 115%;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+        transition: border-color 0.15s;
+    }
+
+        .apps-list-item:hover,
+        .apps-list-item:focus-visible {
+            color: var(--brighter-text-color);
+            border-color: currentColor;
+        }
+
+        .apps-list-item-name {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 125%;
+        }
+
+            .apps-list-item-count {
+                margin-left: auto;
+                white-space: nowrap;
+                font-size: 80%;
+                font-weight: 500;
+            }
+
+                .apps-list-item-count i {
+                    opacity: 0.65;
+                    margin-right: 3px;
+                }
+
+        .apps-list-item-site,
+        .apps-list-item-meta {
+            font-size: 90%;
+            opacity: 0.8;
+        }
+
+        .apps-list-item-meta {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 4px 16px;
+            margin-top: 8px;
+        }
 
 .apps-list-placeholder {
     text-align: center;
@@ -13,24 +69,3 @@
     display: flex;
     justify-content: center;
 }
-
-.apps-list-item {
-    display: flex;
-    gap: 10px;
-    flex-direction: column;
-    text-decoration: none;
-    color: var(--opposite-text-color);
-    background-color: var(--opposite-block-bg-color);
-    font-size: 120%;
-}
-
-    .apps-list-item-name {
-        text-decoration: underline;
-        font-size: 130%;
-        font-weight: 600;
-    }
-
-    .apps-list-item-description,
-    .apps-list-item-created-at {
-        opacity: 0.7;
-    }

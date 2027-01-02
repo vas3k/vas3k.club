@@ -21,6 +21,7 @@
       },
       "mode": "subscription",
       "payment_intent": null,
+      "payment_status": "paid",
       "payment_method_types": [
         "card"
       ],

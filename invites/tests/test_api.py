@@ -30,6 +30,12 @@ class TestInviteApi(TestCase):
         self.assertEqual(invite.payment.status, Payment.STATUS_SUCCESS)
         self.assertEqual(json.loads(invite.payment.data)["telegram_user_id"], "123")
 
+    def test_duplicate_reference_does_not_issue_another_invite(self):
+        login(self.client, self.admin)
+        self.assertEqual(self.client.post(self.url, {"reference": "repeat"}).status_code, 200)
+        self.assertEqual(self.client.post(self.url, {"reference": "repeat"}).status_code, 400)
+        self.assertEqual(Invite.objects.count(), 1)
+
     def test_admin_creates_invite_from_form(self):
         login(self.client, self.admin)
 

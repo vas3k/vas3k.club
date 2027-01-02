@@ -162,6 +162,23 @@
         }
     }
 
+.markdown-counter {
+    display: block;
+    text-align: right;
+    font-size: clamp(18px, 2vw, 22px);
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+    padding-top: 12px;
+}
+
+    .markdown-counter.bad {
+        color: #c41509;
+    }
+
+    .markdown-counter.good {
+        color: #53AA68;
+    }
+
 /* CodeMirror renders Markdown blocks as lines rather than HTML headings. */
 .compose-form-text {
     --editor-font-size: 19px;
@@ -337,9 +354,12 @@
     }
 }
 
-.compose {
+.compose, .article-editor {
     --article-line: color-mix(in srgb, var(--text-color) 14%, transparent);
     --article-muted: color-mix(in srgb, var(--text-color) 72%, var(--block-bg-color));
+}
+
+.compose {
     --article-inset: clamp(20px, 5vw, 64px);
     max-width: 900px;
     margin-top: clamp(24px, 5vw, 64px);

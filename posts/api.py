@@ -59,6 +59,7 @@ def json_feed(request, post_type=POST_TYPE_ALL, ordering=ORDERING_ACTIVITY):
 
     # paginate
     posts = paginate(request, posts)
+    include_private = bool(request.me and request.me.is_active_member)
 
     return JsonResponse({
         "version": "https://jsonfeed.org/version/1.1",
@@ -67,7 +68,7 @@ def json_feed(request, post_type=POST_TYPE_ALL, ordering=ORDERING_ACTIVITY):
         "feed_url": f"{settings.APP_HOST}{reverse('json_feed')}",
         "next_url": f"{settings.APP_HOST}{reverse('json_feed')}?page={page_number + 1}",
         "items": [
-            post.to_dict(including_private=bool(request.me)) for post in posts
+            post.to_dict(including_private=include_private) for post in posts
         ]
     }, json_dumps_params=dict(ensure_ascii=False), content_type="application/feed+json")
 

@@ -40,12 +40,50 @@
         margin: 50px 0 0;
     }
 
-    .pay-subscription {
-        display: block;
-        margin-top: 20px;
-        font-size: 130%;
+    .pay-subscriptions {
+        max-width: 640px;
+        margin: 30px auto;
         text-align: center;
+        font-size: 115%;
     }
+
+        .pay-subscriptions h2 {
+            margin: 0 0 15px;
+            font-size: 145%;
+        }
+
+        .pay-subscription {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 20px 0;
+            border-top: 1px solid var(--input-border-color);
+            text-align: left;
+        }
+
+            .pay-subscription strong {
+                font-size: 125%;
+            }
+
+            .pay-subscription-date,
+            .pay-portal div {
+                margin-top: 6px;
+                font-size: 90%;
+                opacity: 0.75;
+            }
+
+        .pay-portal {
+            padding-top: 20px;
+            border-top: 1px solid var(--input-border-color);
+        }
+
+            .pay-portal .button {
+                width: 100%;
+                line-height: 1.25;
+                margin-bottom: 6px;
+            }
 
     .pay-warning {
         background-color: rgba(255, 252, 103, 0.5);
